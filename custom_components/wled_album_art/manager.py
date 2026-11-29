@@ -9,7 +9,6 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from functools import partial
 from math import ceil
-from pathlib import PurePosixPath
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -28,13 +27,11 @@ from .artwork_data import PreparedArtwork, prepare_artwork_data
 from .artwork_models import NoArtKey, PlayerArtwork, TrackKey
 from .const import (
     CONF_ANIMATED_ARTWORK,
-    CONF_AUTO_DETECT_SIZE,
     CONF_AUTO_POWER_MODE,
     CONF_BLACK_PAUSE,
     CONF_FADE_TO_BLACK,
     CONF_FADE_THEME_WITH_MATRIX,
     CONF_THEME_FADE_MODE,
-    CONF_FILENAME,
     CONF_END_BEHAVIOR,
     CONF_ROOM_END_BEHAVIOR,
     CONF_MATRIX_END_BEHAVIOR,
@@ -42,22 +39,17 @@ from .const import (
     CONF_PAUSE_BEHAVIOR,
     CONF_MATRIX_OUTPUT_ENABLED,
     CONF_MATRIX_TURN_ON,
-    CONF_HEIGHT,
     CONF_IMAGE_FIT,
     CONF_IMAGE_CROP_POSITION,
     CONF_IMAGE_ZOOM,
     CONF_IMAGE_BLUR_STRENGTH,
     CONF_IMAGE_BACKGROUND_BRIGHTNESS,
-    CONF_PIN,
-    CONF_SEGMENT_ID,
-    CONF_SOURCE_ENTITIES,
     CONF_SOURCE_STABILIZATION,
     CONF_DEVICE_WARMUP_DELAY,
     CONF_SOURCE_ENTITY,
     CONF_TRANSITION_SECONDS,
     CONF_TRANSITION_STYLE,
     CONF_THEME_COLOR_MODE,
-    CONF_THEME_LIGHT_ENTITIES,
     CONF_THEME_LIGHT_TRANSITION,
     CONF_THEME_TURN_ON,
     CONF_PREVENT_DARK_COLORS,
@@ -73,54 +65,13 @@ from .const import (
     CONF_ARTWORK_PROVIDERS,
     CONF_LASTFM_API_KEY,
     CONF_THEAUDIODB_API_KEY,
-    CONF_IGNORED_INPUTS,
     CONF_RESTORE_THEME_BRIGHTNESS,
-    CONF_WIDTH,
-    DEFAULT_AUTO_DETECT_SIZE,
     DEFAULT_ANIMATED_ARTWORK,
-    DEFAULT_AUTO_POWER_MODE,
-    DEFAULT_BLACK_PAUSE,
-    DEFAULT_FADE_TO_BLACK,
-    DEFAULT_FADE_THEME_WITH_MATRIX,
-    DEFAULT_THEME_FADE_MODE,
-    DEFAULT_FILENAME,
-    DEFAULT_END_GRACE,
-    DEFAULT_PAUSE_BEHAVIOR,
-    DEFAULT_MATRIX_OUTPUT_ENABLED,
-    DEFAULT_MATRIX_TURN_ON,
-    DEFAULT_HEIGHT,
-    DEFAULT_IMAGE_FIT,
-    DEFAULT_IMAGE_CROP_POSITION,
-    DEFAULT_IMAGE_ZOOM,
-    DEFAULT_IMAGE_BLUR_STRENGTH,
-    DEFAULT_IMAGE_BACKGROUND_BRIGHTNESS,
-    DEFAULT_SEGMENT_ID,
-    DEFAULT_SOURCE_STABILIZATION,
-    DEFAULT_DEVICE_WARMUP_DELAY,
-    DEFAULT_TRANSITION_SECONDS,
-    DEFAULT_TRANSITION_STYLE,
-    DEFAULT_THEME_COLOR_MODE,
-    DEFAULT_THEME_LIGHT_TRANSITION,
-    DEFAULT_THEME_TURN_ON,
-    DEFAULT_PREVENT_DARK_COLORS,
-    DEFAULT_BALANCE_THEME_SPECTRUM,
-    DEFAULT_THEME_COLOR_ADJUSTMENTS,
-    DEFAULT_NO_ART_BEHAVIOR,
-    DEFAULT_NO_ART_DURING_SESSION,
-    DEFAULT_NO_ART_COLOR,
-    DEFAULT_NO_ART_BRIGHTNESS,
     DEFAULT_ONLINE_ARTWORK_LOOKUP,
     DEFAULT_ARTWORK_PROVIDER_PRIORITY,
     artwork_provider_order,
     normalize_end_behavior,
-    DEFAULT_WIDTH,
     DOMAIN,
-    AUTO_POWER_MODES,
-    THEME_FADE_MODES,
-    THEME_COLOR_ADJUSTMENT_MODES,
-    NO_ART_BEHAVIORS,
-    NO_ART_DURING_SESSION_BEHAVIORS,
-    IMAGE_CROP_POSITIONS,
     TRANSITION_BLEND_STYLES,
 )
 from .artwork_fetcher import ArtworkFetcher
@@ -134,9 +85,10 @@ from .image_processing import (
     build_theme_colors, prepare_image,
 )
 from .selection import (
-    configured_matrix_entities, first_priority_candidate, normalize_entity_list,
+    first_priority_candidate,
 )
 from .session_journal import new_session_journal, plan_session_end
+from .settings import Settings, normalize_input_name, parse_settings
 from .transitions import choose_transition_style
 from .wled_client import WLEDClient
 
@@ -217,75 +169,7 @@ class AlbumArtManager:
         self.legacy_source_entity = entry.data.get(CONF_SOURCE_ENTITY)
 
         options = entry.options
-        self.target_entities = configured_matrix_entities(dict(options), dict(entry.data))
-        self.target_entity = self.target_entities[0] if self.target_entities else None
-        self.matrix_enabled = bool(self.target_entities)
-        self.matrix_output_enabled = bool(options.get(
-            CONF_MATRIX_OUTPUT_ENABLED, DEFAULT_MATRIX_OUTPUT_ENABLED
-        ))
-        auto_power_mode = options.get(CONF_AUTO_POWER_MODE)
-        if auto_power_mode in AUTO_POWER_MODES:
-            self.matrix_turn_on = self.matrix_enabled and auto_power_mode in {"all", "matrix"}
-        else:
-            self.matrix_turn_on = bool(options.get(CONF_MATRIX_TURN_ON, DEFAULT_MATRIX_TURN_ON))
-        self.pin = str(options.get(CONF_PIN, entry.data.get(CONF_PIN, "")) or "")
-
-        raw_sources = options.get(CONF_SOURCE_ENTITIES)
-        self._legacy_source_fallback = raw_sources is None
-        if raw_sources is None:
-            raw_sources = [self.legacy_source_entity] if self.legacy_source_entity else []
-        self.selected_source_entities = normalize_entity_list(raw_sources)
-        raw_ignored_inputs = options.get(CONF_IGNORED_INPUTS, "")
-        if isinstance(raw_ignored_inputs, str):
-            raw_ignored_inputs = raw_ignored_inputs.replace("\n", ",").split(",")
-        self.ignored_inputs = {
-            self._normalize_input_name(item)
-            for item in (raw_ignored_inputs or []) if self._normalize_input_name(item)
-        }
-        self.source_stabilization = float(options.get(CONF_SOURCE_STABILIZATION, DEFAULT_SOURCE_STABILIZATION))
-
-        self.width = int(options.get(CONF_WIDTH, DEFAULT_WIDTH))
-        self.height = int(options.get(CONF_HEIGHT, DEFAULT_HEIGHT))
-        self.auto_detect_size = bool(options.get(CONF_AUTO_DETECT_SIZE, DEFAULT_AUTO_DETECT_SIZE))
-        self.image_fit = str(options.get(CONF_IMAGE_FIT, DEFAULT_IMAGE_FIT))
-        crop_position = str(options.get(
-            CONF_IMAGE_CROP_POSITION, DEFAULT_IMAGE_CROP_POSITION
-        ))
-        self.image_crop_position = (
-            crop_position if crop_position in IMAGE_CROP_POSITIONS
-            else DEFAULT_IMAGE_CROP_POSITION
-        )
-        self.image_zoom = max(100, min(200, int(options.get(
-            CONF_IMAGE_ZOOM, DEFAULT_IMAGE_ZOOM
-        ))))
-        self.image_blur_strength = max(0, min(40, int(options.get(
-            CONF_IMAGE_BLUR_STRENGTH, DEFAULT_IMAGE_BLUR_STRENGTH
-        ))))
-        self.image_background_brightness = max(0, min(100, int(options.get(
-            CONF_IMAGE_BACKGROUND_BRIGHTNESS, DEFAULT_IMAGE_BACKGROUND_BRIGHTNESS
-        ))))
-
-        configured_filename = str(options.get(CONF_FILENAME, DEFAULT_FILENAME)).strip()
-        if not configured_filename.lower().endswith(".gif"):
-            configured_filename += ".gif"
-        configured_filename = PurePosixPath(configured_filename).name
-        self.filename_prefix = PurePosixPath(configured_filename).stem
-        self.segment_id = int(options.get(CONF_SEGMENT_ID, DEFAULT_SEGMENT_ID))
-
-        self.transition_style = str(options.get(CONF_TRANSITION_STYLE, DEFAULT_TRANSITION_STYLE))
-        if self.transition_style in ("fade_black", "crossfade"):
-            self.transition_style = "fade"
-        self.transition_seconds = float(options.get(CONF_TRANSITION_SECONDS, DEFAULT_TRANSITION_SECONDS))
-        self.fade_to_black = bool(options.get(CONF_FADE_TO_BLACK, DEFAULT_FADE_TO_BLACK))
-        self.theme_fade_mode = str(options.get(CONF_THEME_FADE_MODE, ""))
-        if self.theme_fade_mode not in THEME_FADE_MODES:
-            self.theme_fade_mode = (
-                "matrix_black" if options.get(
-                    CONF_FADE_THEME_WITH_MATRIX, DEFAULT_FADE_THEME_WITH_MATRIX
-                ) else "colors"
-            )
-        self.fade_theme_lights_with_matrix = self.theme_fade_mode == "matrix_black"
-        self.black_pause = float(options.get(CONF_BLACK_PAUSE, DEFAULT_BLACK_PAUSE))
+        self._adopt_settings(parse_settings(options, entry.data))
 
         self.matrix_outputs: list[MatrixOutput] = []
         self._startup_output_errors: dict[str, str] = {}
@@ -367,9 +251,6 @@ class AlbumArtManager:
         # Devices often report available before their controller/network stack is
         # ready to accept commands. Delay commands after an unavailable -> available
         # transition, independently for every device.
-        self._device_recovery_delay_seconds = max(0, min(60, int(options.get(
-            CONF_DEVICE_WARMUP_DELAY, DEFAULT_DEVICE_WARMUP_DELAY
-        ))))
         self._device_ready_after: dict[str, float] = {}
         # entity_id -> (monotonic time, snapshot) of the original states just restored.
         self._restored_theme_snapshots: dict[str, tuple[float, dict]] = {}
@@ -381,9 +262,6 @@ class AlbumArtManager:
         self._theme_last_key: dict[str, object] = {}
         self._theme_light_results: dict[str, dict] = {}
         self._last_theme_palette: list[tuple[int, int, int]] = []
-        self.animated_artwork_enabled = bool(options.get(
-            CONF_ANIMATED_ARTWORK, DEFAULT_ANIMATED_ARTWORK
-        ))
         self._artwork_data: PreparedArtwork | None = None
         self._artwork_metadata: dict = {}
         self._artwork_updated_at: datetime | None = None
@@ -392,93 +270,40 @@ class AlbumArtManager:
         self._artwork_source_key: tuple | None = None
         self._artwork_prepared_animations = self.animated_artwork_enabled
 
-        # Older configurations could assign the same light to both controllers.
-        # Keep a single owner until the user next edits that configuration.
-        self.theme_light_entities = [
-            entity_id for entity_id in normalize_entity_list(
-                options.get(CONF_THEME_LIGHT_ENTITIES, [])
-            ) if entity_id not in self.target_entities
-        ]
-        self.theme_color_mode = str(options.get(CONF_THEME_COLOR_MODE, DEFAULT_THEME_COLOR_MODE))
-        no_art_behavior = str(options.get(CONF_NO_ART_BEHAVIOR, DEFAULT_NO_ART_BEHAVIOR))
-        self.no_art_behavior = (
-            no_art_behavior if no_art_behavior in NO_ART_BEHAVIORS
-            else DEFAULT_NO_ART_BEHAVIOR
-        )
-        continuation_behavior = str(options.get(
-            CONF_NO_ART_DURING_SESSION, DEFAULT_NO_ART_DURING_SESSION
-        ))
-        self.no_art_during_session_behavior = (
-            continuation_behavior
-            if continuation_behavior in NO_ART_DURING_SESSION_BEHAVIORS
-            else DEFAULT_NO_ART_DURING_SESSION
-        )
-        try:
-            self.no_art_color = tuple(
-                max(0, min(255, int(channel)))
-                for channel in options.get(CONF_NO_ART_COLOR, DEFAULT_NO_ART_COLOR)
-            )
-        except (TypeError, ValueError):
-            self.no_art_color = tuple(DEFAULT_NO_ART_COLOR)
-        if len(self.no_art_color) != 3:
-            self.no_art_color = tuple(DEFAULT_NO_ART_COLOR)
-        self.no_art_brightness = max(0, min(100, int(options.get(
-            CONF_NO_ART_BRIGHTNESS, DEFAULT_NO_ART_BRIGHTNESS
-        ))))
-        self.online_artwork_lookup_enabled = bool(options.get(
-            CONF_ONLINE_ARTWORK_LOOKUP, DEFAULT_ONLINE_ARTWORK_LOOKUP
-        ))
         self._configure_artwork_lookups(options)
-        self.theme_light_transition = float(options.get(
-            CONF_THEME_LIGHT_TRANSITION, DEFAULT_THEME_LIGHT_TRANSITION
-        ))
-        if auto_power_mode in AUTO_POWER_MODES:
-            self.theme_lights_turn_on = bool(
-                self.theme_light_entities and auto_power_mode in {"all", "theme"}
-            )
-        else:
-            self.theme_lights_turn_on = bool(options.get(CONF_THEME_TURN_ON, DEFAULT_THEME_TURN_ON))
-        if self.matrix_enabled and self.theme_light_entities and self.matrix_turn_on and self.theme_lights_turn_on:
-            self.auto_power_mode = "all"
-        elif self.matrix_enabled and self.theme_light_entities and self.matrix_turn_on:
-            self.auto_power_mode = "matrix"
-        elif self.matrix_enabled and self.theme_light_entities and self.theme_lights_turn_on:
-            self.auto_power_mode = "theme"
-        elif self.matrix_enabled or self.theme_light_entities:
-            # The UI exposes all/none for a single selected output. Keep the
-            # current option valid even though runtime still stores per-output flags.
-            selected_output_turns_on = (
-                self.matrix_turn_on if self.matrix_enabled else self.theme_lights_turn_on
-            )
-            self.auto_power_mode = "all" if selected_output_turns_on else "none"
-        else:
-            self.auto_power_mode = "none"
-
-        color_adjustments = str(options.get(CONF_THEME_COLOR_ADJUSTMENTS, ""))
-        if color_adjustments in THEME_COLOR_ADJUSTMENT_MODES:
-            self.theme_color_adjustments = color_adjustments
-            self.prevent_dark_theme_colors = color_adjustments in {"avoid_dark", "both"}
-            self.balance_theme_spectrum = color_adjustments in {"balance", "both"}
-        else:
-            self.prevent_dark_theme_colors = bool(options.get(
-                CONF_PREVENT_DARK_COLORS, DEFAULT_PREVENT_DARK_COLORS
-            ))
-            self.balance_theme_spectrum = bool(options.get(
-                CONF_BALANCE_THEME_SPECTRUM, DEFAULT_BALANCE_THEME_SPECTRUM
-            ))
-            self.theme_color_adjustments = (
-                "both" if self.prevent_dark_theme_colors and self.balance_theme_spectrum
-                else "avoid_dark" if self.prevent_dark_theme_colors
-                else "balance" if self.balance_theme_spectrum else "none"
-            )
         self._apply_end_policy(options)
-        self.end_grace_seconds = int(options.get(CONF_END_GRACE, DEFAULT_END_GRACE))
-        pause_behavior = str(options.get(CONF_PAUSE_BEHAVIOR, DEFAULT_PAUSE_BEHAVIOR))
-        self.pause_behavior = (
-            pause_behavior
-            if pause_behavior in {"end_after_grace", "hold"}
-            else DEFAULT_PAUSE_BEHAVIOR
-        )
+
+    def _adopt_settings(self, settings: Settings) -> None:
+        """Expose validated settings as attributes and push them to every matrix."""
+        self.settings = settings
+        self.target_entities = list(settings.target_entities)
+        self.target_entity = self.target_entities[0] if self.target_entities else None
+        self.matrix_enabled = settings.matrix_enabled
+        self.theme_light_entities = list(settings.theme_light_entities)
+        self.selected_source_entities = list(settings.selected_source_entities)
+        self._legacy_source_fallback = settings.legacy_source_fallback
+        self.ignored_inputs = set(settings.ignored_inputs)
+        self._device_recovery_delay_seconds = settings.device_warmup_seconds
+        for name in (
+            "matrix_output_enabled", "matrix_turn_on", "theme_lights_turn_on", "auto_power_mode",
+            "pin", "source_stabilization", "width", "height", "auto_detect_size",
+            "image_fit", "image_crop_position", "image_zoom", "image_blur_strength",
+            "image_background_brightness", "filename_prefix", "segment_id",
+            "transition_style", "transition_seconds", "fade_to_black", "theme_fade_mode",
+            "fade_theme_lights_with_matrix", "black_pause", "animated_artwork_enabled",
+            "theme_color_mode", "no_art_behavior", "no_art_during_session_behavior",
+            "no_art_color", "no_art_brightness", "online_artwork_lookup_enabled",
+            "theme_light_transition", "theme_color_adjustments", "prevent_dark_theme_colors",
+            "balance_theme_spectrum", "end_grace_seconds", "pause_behavior",
+        ):
+            setattr(self, name, getattr(settings, name))
+        for output in getattr(self, "matrix_outputs", ()):
+            for name in (
+                "image_fit", "image_crop_position", "image_zoom", "image_blur_strength",
+                "image_background_brightness", "transition_style", "transition_seconds",
+                "fade_to_black", "black_pause", "matrix_turn_on",
+            ):
+                setattr(output, name, getattr(settings, name))
 
     def _apply_end_policy(self, options: dict) -> None:
         """Normalize ending choices once for startup and live changes."""
@@ -635,78 +460,47 @@ class AlbumArtManager:
                 if not changed_keys.issubset(LIVE_TUNABLE_OPTIONS):
                     return False
 
-                theme_refresh_keys = {
-                    CONF_THEME_COLOR_MODE,
-                    CONF_THEME_TURN_ON,
-                    CONF_PREVENT_DARK_COLORS,
-                    CONF_BALANCE_THEME_SPECTRUM,
-                    CONF_THEME_COLOR_ADJUSTMENTS,
-                    CONF_THEME_FADE_MODE,
-                    CONF_AUTO_POWER_MODE,
-                }
-                no_art_refresh = bool(changed_keys & {
-                    CONF_NO_ART_BEHAVIOR, CONF_NO_ART_DURING_SESSION,
-                    CONF_NO_ART_COLOR, CONF_NO_ART_BRIGHTNESS,
+                previous = self.settings
+                self._adopt_settings(parse_settings(current_options, self.entry.data))
+                changed = self.settings.changed_fields(previous)
+
+                refresh_theme = bool(changed & {
+                    "theme_color_mode", "theme_lights_turn_on", "theme_color_adjustments",
+                    "theme_fade_mode", "auto_power_mode",
                 })
-                artwork_lookup_settings = {
-                    CONF_ONLINE_ARTWORK_LOOKUP,
-                    CONF_ARTWORK_PROVIDER_PRIORITY,
-                    CONF_ARTWORK_PROVIDERS,
-                    CONF_LASTFM_API_KEY,
-                    CONF_THEAUDIODB_API_KEY,
-                }
-                refresh_online_artwork = bool(changed_keys & artwork_lookup_settings)
-                refresh_animation = CONF_ANIMATED_ARTWORK in changed_keys
-                refresh_theme = bool(changed_keys & theme_refresh_keys)
+                no_art_refresh = bool(changed & {
+                    "no_art_behavior", "no_art_during_session_behavior",
+                    "no_art_color", "no_art_brightness",
+                })
+                refresh_online_artwork = bool(changed_keys & {
+                    CONF_ONLINE_ARTWORK_LOOKUP, CONF_ARTWORK_PROVIDER_PRIORITY,
+                    CONF_ARTWORK_PROVIDERS, CONF_LASTFM_API_KEY, CONF_THEAUDIODB_API_KEY,
+                })
+                refresh_animation = "animated_artwork_enabled" in changed
                 refresh_no_art_scene = bool(
                     refresh_theme and self._session_active and self._last_key is not None
                     and self._last_key[0] == "no_art"
                 )
-                restore_no_art_session = False
-                refresh_matrix = self.matrix_enabled and bool(
-                    changed_keys & {
-                        CONF_IMAGE_FIT, CONF_IMAGE_CROP_POSITION, CONF_IMAGE_ZOOM,
-                        CONF_IMAGE_BLUR_STRENGTH, CONF_IMAGE_BACKGROUND_BRIGHTNESS,
-                        CONF_MATRIX_TURN_ON, CONF_AUTO_POWER_MODE,
-                    }
-                )
+                refresh_matrix = self.matrix_enabled and bool(changed & {
+                    "image_fit", "image_crop_position", "image_zoom", "image_blur_strength",
+                    "image_background_brightness", "matrix_turn_on",
+                })
 
-                if CONF_SOURCE_STABILIZATION in changed_keys:
-                    self.source_stabilization = max(0.3, min(10.0, float(current_options.get(
-                        CONF_SOURCE_STABILIZATION, DEFAULT_SOURCE_STABILIZATION
-                    ))))
-                if CONF_END_GRACE in changed_keys:
-                    self.end_grace_seconds = max(0, min(300, int(current_options.get(
-                        CONF_END_GRACE, DEFAULT_END_GRACE
-                    ))) )
-                    # If a stop timer is already running, restart it with the new value.
-                    if self._pending_end_unsub:
-                        reason = self._session_end_reason or "stopped"
+                if "end_grace_seconds" in changed and self._pending_end_unsub:
+                    # A stop timer is already running: restart it with the new value.
+                    reason = self._session_end_reason or "stopped"
+                    self._cancel_session_end()
+                    self._schedule_session_end(reason)
+                if "pause_behavior" in changed and self._session_active and any(
+                    (state := self.hass.states.get(entity_id)) is not None and state.state == "paused"
+                    for entity_id in self._source_entity_ids()
+                ):
+                    if self.pause_behavior == "hold":
                         self._cancel_session_end()
-                        self._schedule_session_end(reason)
-                if CONF_PAUSE_BEHAVIOR in changed_keys:
-                    pause_behavior = str(current_options.get(
-                        CONF_PAUSE_BEHAVIOR, DEFAULT_PAUSE_BEHAVIOR
-                    ))
-                    self.pause_behavior = (
-                        pause_behavior if pause_behavior in {"end_after_grace", "hold"}
-                        else DEFAULT_PAUSE_BEHAVIOR
-                    )
-                    paused = any(
-                        (state := self.hass.states.get(entity_id)) is not None
-                        and state.state == "paused"
-                        for entity_id in self._source_entity_ids()
-                    )
-                    if paused and self._session_active:
-                        if self.pause_behavior == "hold":
-                            self._cancel_session_end()
-                            self._set_status("Playback paused — keeping current artwork")
-                        else:
-                            self._schedule_session_end("paused")
-                if CONF_DEVICE_WARMUP_DELAY in changed_keys:
-                    self._device_recovery_delay_seconds = max(0, min(60, int(current_options.get(
-                        CONF_DEVICE_WARMUP_DELAY, DEFAULT_DEVICE_WARMUP_DELAY
-                    ))))
+                        self._set_status("Playback paused — keeping current artwork")
+                    else:
+                        self._schedule_session_end("paused")
+
                 restored_player_artwork = False
                 if refresh_online_artwork:
                     self._cancel_artwork_retry()
@@ -715,9 +509,6 @@ class AlbumArtManager:
                     if self._artwork_metadata.get("artwork_provider") not in {None, "player"}:
                         self._artwork_source_key = None
                         self._artwork_source_bytes = None
-                    self.online_artwork_lookup_enabled = bool(current_options.get(
-                        CONF_ONLINE_ARTWORK_LOOKUP, DEFAULT_ONLINE_ARTWORK_LOOKUP
-                    ))
                     self._artwork_provider_revision += 1
                     self._configure_artwork_lookups(current_options)
                     if restored_player_artwork:
@@ -735,9 +526,6 @@ class AlbumArtManager:
                                 output.last_matrix_key = current_key
                 if refresh_animation:
                     self._cancel_animation_upgrade()
-                    self.animated_artwork_enabled = bool(current_options.get(
-                        CONF_ANIMATED_ARTWORK, DEFAULT_ANIMATED_ARTWORK
-                    ))
                     if not self.animated_artwork_enabled:
                         restored_player_artwork = self._restore_player_artwork() or restored_player_artwork
                     if self._artwork_source_bytes is not None:
@@ -751,207 +539,27 @@ class AlbumArtManager:
                         )
                         self._store_prepared_artwork(prepared)
                 if refresh_animation or restored_player_artwork:
-                    source = self.hass.states.get(self._last_source_entity) if self._last_source_entity else None
-                    if (
-                        self._session_active and source is not None
-                        and source.state == "paused" and self._last_key is not None
-                        and self._last_key[0] == "track"
-                        and self._artwork_source_key == self._last_key
-                    ):
-                        # A paused session still displays its cover. Apply the
-                        # preference without powering on an already-off matrix.
-                        outputs = [output for output in self._ready_matrix_outputs()
-                                   if output.last_matrix_key == self._last_key
-                                   and (target := self.hass.states.get(output.entity_id)) is not None
-                                   and target.state == "on"]
-                        results = await asyncio.gather(
-                            *(self._async_update_matrix_output(
-                                output, self._artwork_source_bytes, self._last_key,
-                                True, allow_paused=True,
-                            ) for output in outputs),
-                            return_exceptions=True,
-                        )
-                        for output, result in zip(outputs, results):
-                            if isinstance(result, Exception):
-                                output.last_result = "error"
-                                output.last_error = _safe_error_text(result)
-                                _LOGGER.warning("Could not update paused artwork on %s: %s", output.entity_id, output.last_error)
-                if CONF_THEME_COLOR_MODE in changed_keys:
-                    self.theme_color_mode = str(current_options.get(
-                        CONF_THEME_COLOR_MODE, DEFAULT_THEME_COLOR_MODE
-                    ))
-                if no_art_refresh:
-                    behavior = str(current_options.get(
-                        CONF_NO_ART_BEHAVIOR, DEFAULT_NO_ART_BEHAVIOR
-                    ))
-                    self.no_art_behavior = (
-                        behavior if behavior in NO_ART_BEHAVIORS
-                        else DEFAULT_NO_ART_BEHAVIOR
-                    )
-                    continuation_behavior = str(current_options.get(
-                        CONF_NO_ART_DURING_SESSION, DEFAULT_NO_ART_DURING_SESSION
-                    ))
-                    self.no_art_during_session_behavior = (
-                        continuation_behavior
-                        if continuation_behavior in NO_ART_DURING_SESSION_BEHAVIORS
-                        else DEFAULT_NO_ART_DURING_SESSION
-                    )
-                    try:
-                        color = tuple(
-                            max(0, min(255, int(channel)))
-                            for channel in current_options.get(
-                                CONF_NO_ART_COLOR, DEFAULT_NO_ART_COLOR
-                            )
-                        )
-                    except (TypeError, ValueError):
-                        color = tuple(DEFAULT_NO_ART_COLOR)
-                    self.no_art_color = color if len(color) == 3 else tuple(DEFAULT_NO_ART_COLOR)
-                    self.no_art_brightness = max(0, min(100, int(current_options.get(
-                        CONF_NO_ART_BRIGHTNESS, DEFAULT_NO_ART_BRIGHTNESS
-                    ))))
-                    restore_no_art_session = bool(
-                        self.no_art_behavior == "wait"
-                        and self._session_active
-                        and self._last_key is not None
-                        and self._last_key[0] == "no_art"
-                        and (
-                            len(self._last_key) <= 7
-                            or self._last_key[7] == "start"
-                        )
-                    )
-                    if self.no_art_behavior == "fallback_color":
-                        refresh_matrix = self.matrix_enabled and self.matrix_output_enabled
-                if CONF_TRANSITION_STYLE in changed_keys:
-                    self.transition_style = str(current_options.get(
-                        CONF_TRANSITION_STYLE, DEFAULT_TRANSITION_STYLE
-                    ))
-                    if self.transition_style in ("fade_black", "crossfade"):
-                        self.transition_style = "fade"
-                    for output in self.matrix_outputs:
-                        output.transition_style = self.transition_style
-                if CONF_TRANSITION_SECONDS in changed_keys:
-                    self.transition_seconds = max(0.1, min(5.0, float(current_options.get(
-                        CONF_TRANSITION_SECONDS, DEFAULT_TRANSITION_SECONDS
-                    ))))
-                    for output in self.matrix_outputs:
-                        output.transition_seconds = self.transition_seconds
-                if CONF_THEME_LIGHT_TRANSITION in changed_keys:
-                    self.theme_light_transition = max(0.0, min(10.0, float(current_options.get(
-                        CONF_THEME_LIGHT_TRANSITION, DEFAULT_THEME_LIGHT_TRANSITION
-                    ))))
-                if CONF_IMAGE_FIT in changed_keys:
-                    self.image_fit = str(current_options.get(CONF_IMAGE_FIT, DEFAULT_IMAGE_FIT))
-                    for output in self.matrix_outputs:
-                        output.image_fit = self.image_fit
-                if CONF_IMAGE_CROP_POSITION in changed_keys:
-                    crop_position = str(current_options.get(
-                        CONF_IMAGE_CROP_POSITION, DEFAULT_IMAGE_CROP_POSITION
-                    ))
-                    self.image_crop_position = (
-                        crop_position if crop_position in IMAGE_CROP_POSITIONS
-                        else DEFAULT_IMAGE_CROP_POSITION
-                    )
-                    for output in self.matrix_outputs:
-                        output.image_crop_position = self.image_crop_position
-                if CONF_IMAGE_ZOOM in changed_keys:
-                    self.image_zoom = max(100, min(200, int(current_options.get(
-                        CONF_IMAGE_ZOOM, DEFAULT_IMAGE_ZOOM
-                    ))))
-                    for output in self.matrix_outputs:
-                        output.image_zoom = self.image_zoom
-                if CONF_IMAGE_BLUR_STRENGTH in changed_keys:
-                    self.image_blur_strength = max(0, min(40, int(current_options.get(
-                        CONF_IMAGE_BLUR_STRENGTH, DEFAULT_IMAGE_BLUR_STRENGTH
-                    ))))
-                    for output in self.matrix_outputs:
-                        output.image_blur_strength = self.image_blur_strength
-                if CONF_IMAGE_BACKGROUND_BRIGHTNESS in changed_keys:
-                    self.image_background_brightness = max(0, min(100, int(
-                        current_options.get(
-                            CONF_IMAGE_BACKGROUND_BRIGHTNESS,
-                            DEFAULT_IMAGE_BACKGROUND_BRIGHTNESS,
-                        )
-                    )))
-                    for output in self.matrix_outputs:
-                        output.image_background_brightness = self.image_background_brightness
+                    await self._async_refresh_paused_cover()
+
+                restore_no_art_session = bool(
+                    no_art_refresh
+                    and self.no_art_behavior == "wait"
+                    and self._session_active
+                    and self._last_key is not None
+                    and self._last_key[0] == "no_art"
+                    and (len(self._last_key) <= 7 or self._last_key[7] == "start")
+                )
+                if no_art_refresh and self.no_art_behavior == "fallback_color":
+                    refresh_matrix = self.matrix_enabled and self.matrix_output_enabled
                 if changed_keys & {
                     CONF_END_BEHAVIOR, CONF_ROOM_END_BEHAVIOR,
                     CONF_MATRIX_END_BEHAVIOR, CONF_RESTORE_THEME_BRIGHTNESS,
                 }:
                     self._apply_end_policy(current_options)
-                if CONF_BLACK_PAUSE in changed_keys:
-                    self.black_pause = max(0.0, min(2.0, float(current_options.get(
-                        CONF_BLACK_PAUSE, DEFAULT_BLACK_PAUSE
-                    ))))
-                    for output in self.matrix_outputs:
-                        output.black_pause = self.black_pause
-                if CONF_MATRIX_TURN_ON in changed_keys:
-                    self.matrix_turn_on = bool(current_options.get(
-                        CONF_MATRIX_TURN_ON, DEFAULT_MATRIX_TURN_ON
-                    ))
-                if CONF_AUTO_POWER_MODE in changed_keys:
-                    mode = str(current_options.get(CONF_AUTO_POWER_MODE, DEFAULT_AUTO_POWER_MODE))
-                    if mode in AUTO_POWER_MODES:
-                        self.matrix_turn_on = self.matrix_enabled and mode in {"all", "matrix"}
-                        self.theme_lights_turn_on = bool(
-                            self.theme_light_entities and mode in {"all", "theme"}
-                        )
-                        if self.matrix_enabled and self.theme_light_entities:
-                            self.auto_power_mode = mode
-                        elif self.matrix_enabled or self.theme_light_entities:
-                            selected_output_turns_on = (
-                                self.matrix_turn_on if self.matrix_enabled
-                                else self.theme_lights_turn_on
-                            )
-                            self.auto_power_mode = "all" if selected_output_turns_on else "none"
-                        else:
-                            self.auto_power_mode = "none"
-                for output in self.matrix_outputs:
-                    output.matrix_turn_on = self.matrix_turn_on
-                if CONF_MATRIX_OUTPUT_ENABLED in changed_keys:
-                    self.matrix_output_enabled = bool(current_options.get(
-                        CONF_MATRIX_OUTPUT_ENABLED, DEFAULT_MATRIX_OUTPUT_ENABLED
-                    ))
-                    await self._async_apply_matrix_output_override(
-                        self.matrix_output_enabled
-                    )
+                if "matrix_output_enabled" in changed:
+                    await self._async_apply_matrix_output_override(self.matrix_output_enabled)
                     if self.matrix_output_enabled:
                         refresh_matrix = self.matrix_enabled
-                if CONF_FADE_TO_BLACK in changed_keys:
-                    self.fade_to_black = bool(current_options.get(
-                        CONF_FADE_TO_BLACK, DEFAULT_FADE_TO_BLACK
-                    ))
-                    for output in self.matrix_outputs:
-                        output.fade_to_black = self.fade_to_black
-                if CONF_FADE_THEME_WITH_MATRIX in changed_keys:
-                    self.fade_theme_lights_with_matrix = bool(current_options.get(
-                        CONF_FADE_THEME_WITH_MATRIX, DEFAULT_FADE_THEME_WITH_MATRIX
-                    ))
-                    self.theme_fade_mode = "matrix_black" if self.fade_theme_lights_with_matrix else "colors"
-                if CONF_THEME_FADE_MODE in changed_keys:
-                    mode = str(current_options.get(CONF_THEME_FADE_MODE, DEFAULT_THEME_FADE_MODE))
-                    self.theme_fade_mode = mode if mode in THEME_FADE_MODES else DEFAULT_THEME_FADE_MODE
-                    self.fade_theme_lights_with_matrix = self.theme_fade_mode == "matrix_black"
-                if CONF_THEME_TURN_ON in changed_keys:
-                    self.theme_lights_turn_on = bool(current_options.get(
-                        CONF_THEME_TURN_ON, DEFAULT_THEME_TURN_ON
-                    ))
-                if CONF_PREVENT_DARK_COLORS in changed_keys:
-                    self.prevent_dark_theme_colors = bool(current_options.get(
-                        CONF_PREVENT_DARK_COLORS, DEFAULT_PREVENT_DARK_COLORS
-                    ))
-                if CONF_BALANCE_THEME_SPECTRUM in changed_keys:
-                    self.balance_theme_spectrum = bool(current_options.get(
-                        CONF_BALANCE_THEME_SPECTRUM, DEFAULT_BALANCE_THEME_SPECTRUM
-                    ))
-                if CONF_THEME_COLOR_ADJUSTMENTS in changed_keys:
-                    mode = str(current_options.get(
-                        CONF_THEME_COLOR_ADJUSTMENTS, DEFAULT_THEME_COLOR_ADJUSTMENTS
-                    ))
-                    if mode in THEME_COLOR_ADJUSTMENT_MODES:
-                        self.theme_color_adjustments = mode
-                        self.prevent_dark_theme_colors = mode in {"avoid_dark", "both"}
-                        self.balance_theme_spectrum = mode in {"balance", "both"}
                 # Advance only after all values have been validated/applied.
                 self._applied_entry_options = current_options
 
@@ -983,6 +591,33 @@ class AlbumArtManager:
                     self.entry.async_create_task(self.hass, self.async_update(force=True))
                 _LOGGER.debug("Applied live Music Artwork Lighting options: %s", sorted(changed_keys))
                 return True
+
+    async def _async_refresh_paused_cover(self) -> None:
+        """Redraw a paused session's cover without powering on an already-off matrix."""
+        source = self.hass.states.get(self._last_source_entity) if self._last_source_entity else None
+        if not (
+            self._session_active and source is not None
+            and source.state == "paused" and self._last_key is not None
+            and self._last_key[0] == "track"
+            and self._artwork_source_key == self._last_key
+        ):
+            return
+        outputs = [output for output in self._ready_matrix_outputs()
+                   if output.last_matrix_key == self._last_key
+                   and (target := self.hass.states.get(output.entity_id)) is not None
+                   and target.state == "on"]
+        results = await asyncio.gather(
+            *(self._async_update_matrix_output(
+                output, self._artwork_source_bytes, self._last_key,
+                True, allow_paused=True,
+            ) for output in outputs),
+            return_exceptions=True,
+        )
+        for output, result in zip(outputs, results):
+            if isinstance(result, Exception):
+                output.last_result = "error"
+                output.last_error = _safe_error_text(result)
+                _LOGGER.warning("Could not update paused artwork on %s: %s", output.entity_id, output.last_error)
 
     @callback
     def async_add_status_listener(self, listener):
@@ -1556,7 +1191,7 @@ class AlbumArtManager:
     @staticmethod
     def _normalize_input_name(value) -> str:
         """Normalize punctuation and case for exact source/input comparisons."""
-        return "".join(character for character in str(value).casefold() if character.isalnum())
+        return normalize_input_name(value)
 
     def _is_ignored_input(self, state) -> bool:
         """Check user-configured source names without vendor-specific assumptions."""

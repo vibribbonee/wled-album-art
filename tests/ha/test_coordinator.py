@@ -152,3 +152,20 @@ async def test_completed_search_is_used_without_another_request(hass):
     assert manager._missing_cover_task is None
     assert "Searching online" not in manager.status
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_dashboard_option_changes_apply_live_without_reloading(hass):
+    entry = _entry(online_artwork_lookup=False)
+    manager = await _setup(hass, entry)
+    assert manager.theme_lights_turn_on
+    hass.config_entries.async_update_entry(entry, options={
+        **entry.options, "auto_power_mode": "none", "end_grace_seconds": 9999,
+        "pause_behavior": "hold",
+    })
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.data[DOMAIN][entry.entry_id] is manager, "a live option must not reload the entry"
+    assert not manager.theme_lights_turn_on
+    assert manager.auto_power_mode == "none"
+    assert manager.end_grace_seconds == 300
+    assert manager.pause_behavior == "hold"
+    assert await hass.config_entries.async_unload(entry.entry_id)
