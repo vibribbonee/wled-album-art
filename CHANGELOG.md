@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.4 — Album pins match catalog album names
+
+- An album pin now also matches when the catalog decorates the album title. Deezer lists *Get Up* as "NewJeans 2nd EP 'Get Up'", so a pin for "Get Up" never matched on players without album names. The pinned name now matches as whole words inside the catalog title, for the same artist only.
+
 ## 0.17.3 — Lights-only setups and album pins everywhere
 
 - Fix creating an entry, or saving **Configure**, without a matrix. The empty matrix field was rejected by Home Assistant's entity picker, so room-lights-only setups could not be saved.

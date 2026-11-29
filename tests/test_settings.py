@@ -73,3 +73,15 @@ def test_changed_fields_names_what_a_live_edit_touched() -> None:
 
 def test_input_names_compare_without_punctuation() -> None:
     assert normalize_input_name("HDMI-1") == normalize_input_name("hdmi 1")
+
+
+def test_album_pins_match_decorated_catalog_titles(tmp_path) -> None:
+    from wled_album_art_under_test.artwork_pins import ArtworkPins
+
+    pins = ArtworkPins.__new__(ArtworkPins)
+    pins._pins = {"album:newjeans|getup": {"url": "u", "name": "Get Up", "scope": "album"}}
+    assert pins.album_url("NewJeans", "NewJeans 2nd EP 'Get Up'") == "u"
+    assert pins.album_url("NewJeans", "Get Up") == "u"
+    assert pins.album_url("NewJeans", "NewJeans 'Super Shy'") is None
+    assert pins.album_url("NewJeans", "Getup Remixes") is None, "whole words only"
+    assert pins.album_url("Other Artist", "Get Up") is None

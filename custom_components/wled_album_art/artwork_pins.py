@@ -9,6 +9,7 @@ if the pinned image cannot be loaded.
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
@@ -35,6 +36,11 @@ def pin_key(scope: str, artist: str, name: str) -> str | None:
     if scope not in SCOPES or not artist_key or not name_key:
         return None
     return f"{scope}:{artist_key}|{name_key}"
+
+
+def _words(value) -> str:
+    """Lower-case words with punctuation removed ("'Get Up'" -> "get up")."""
+    return " ".join(re.findall(r"[^\W_]+", str(value or "").casefold()))
 
 
 def valid_image_url(url: str) -> bool:
@@ -82,8 +88,24 @@ class ArtworkPins:
         )
 
     def album_url(self, artist: str, album: str) -> str | None:
+        """URL of the artist's pinned album that ``album`` names.
+
+        Catalogs decorate album titles ("NewJeans 2nd EP 'Get Up'"), so a pin
+        also matches when its name appears as whole words inside ``album``.
+        """
         key = pin_key("album", artist, album)
-        return self._pins[key]["url"] if key and key in self._pins else None
+        if key and key in self._pins:
+            return self._pins[key]["url"]
+        artist_key = normalize_input_name(artist)
+        found = f" {_words(album)} "
+        for pin_key_, pin in self._pins.items():
+            if (
+                pin_key_.startswith(f"album:{artist_key}|")
+                and (name := _words(pin.get("name", "")))
+                and f" {name} " in found
+            ):
+                return pin["url"]
+        return None
 
     def pins(self) -> list[dict]:
         return [dict(value, key=key) for key, value in sorted(self._pins.items())]

@@ -103,7 +103,7 @@ async def test_an_album_pin_matches_a_player_that_reports_no_album(hass, aioclie
     aioclient_mock.get(PINNED, content=_png((255, 0, 0)))
     aioclient_mock.get("https://api.deezer.com/search", json={"data": [
         {"title": "Super Shy", "artist": {"name": "NewJeans"}, "album": {"title": "Super Shy"}},
-        {"title": "Super Shy", "artist": {"name": "NewJeans"}, "album": {"title": "Get Up"}},
+        {"title": "Super Shy", "artist": {"name": "NewJeans"}, "album": {"title": "NewJeans 2nd EP 'Get Up'"}},
     ]})
     entry, manager = await _setup(hass)
     hass.config_entries.async_update_entry(entry, options={**entry.options, "online_artwork_lookup": True})
