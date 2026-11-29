@@ -64,6 +64,7 @@ async def test_pinned_album_artwork_is_used_and_can_be_unpinned(hass, aioclient_
     assert response == {"scope": "album", "artist": "NewJeans", "name": "Get Up", "url": PINNED}
     await _refresh(hass, manager)
     assert manager.artwork_attributes()["artwork_provider"] == "pinned"
+    assert "pinned" in manager.artwork_attributes()["artwork_match_description"]
     assert manager._last_theme_palette[0][0] > 200, "the room takes its colours from the pinned image"
 
     listed = await hass.services.async_call(

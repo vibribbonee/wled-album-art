@@ -2748,7 +2748,9 @@ class AlbumArtManager:
                         artwork_match_description(
                             str(state.attributes.get("media_title") or ""),
                             self._current_artist or "", image_match,
-                        ) if image_provider != "player" else "Artwork supplied by the music player"
+                        ) if image_provider not in {"player", "pinned"}
+                        else "Artwork you pinned to this track or album" if image_provider == "pinned"
+                        else "Artwork supplied by the music player"
                     ),
                     "is_animation_upgrade": image_is_animation_upgrade,
                     "is_fallback": False,
