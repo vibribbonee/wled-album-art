@@ -11,6 +11,14 @@ COMPONENT_DIR = (
 )
 
 
+
+def coordinator_source() -> str:
+    """The session coordinator's code, wherever its pieces live."""
+    return "\n".join(
+        (COMPONENT_DIR / name).read_text()
+        for name in ("manager.py", "room_lights.py", "settings.py", "artwork_pins.py")
+    )
+
 def test_async_setup_invokes_a_defined_manager_start_method() -> None:
     manager_tree = ast.parse((COMPONENT_DIR / "manager.py").read_text())
     manager_class = next(
@@ -51,7 +59,7 @@ def test_release_uses_one_matrix_per_entry_and_supports_theme_only_mode() -> Non
     config_flow_source = (COMPONENT_DIR / "config_flow.py").read_text()
     assert "CONF_TARGET_ENTITIES" in config_flow_source  # legacy migration compatibility
     assert 'domain="light", integration="wled"' in config_flow_source
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert "from .matrix_control import MatrixOutput" in manager_source
     assert "class MatrixOutput" in (component / "matrix_control.py").read_text()
     assert "_async_update_matrix_output" in manager_source
@@ -62,7 +70,7 @@ def test_release_uses_one_matrix_per_entry_and_supports_theme_only_mode() -> Non
 
 
 def test_matrix_snapshots_run_concurrently_and_diagnostics_are_per_output() -> None:
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert "*(self._async_snapshot_matrix_output(output) for output in outputs_to_snapshot)" in manager_source
     assert '"last_result": output.last_result' in manager_source
     assert '"snapshot_saved": output.snapshot is not None' in manager_source
@@ -72,7 +80,7 @@ def test_matrix_snapshots_run_concurrently_and_diagnostics_are_per_output() -> N
 
 
 def test_session_state_is_persisted_for_crash_recovery() -> None:
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert 'Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_session")' in manager_source
     assert "_async_persist_session_journal" in manager_source
     assert "_async_restore_saved_state" in manager_source
@@ -98,7 +106,7 @@ def test_failed_manager_start_is_cleaned_up_before_setup_error_propagates() -> N
 
 def test_options_keep_matrix_pin_but_remove_confusing_text_preset_guard() -> None:
     config_flow_source = (COMPONENT_DIR / "config_flow.py").read_text()
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     strings = (COMPONENT_DIR / "strings.json").read_text()
     const_source = (COMPONENT_DIR / "const.py").read_text()
     assert 'CONF_PIN: current.get(CONF_PIN, self.config_entry.data.get(CONF_PIN, ""))' in config_flow_source
@@ -112,7 +120,7 @@ def test_options_keep_matrix_pin_but_remove_confusing_text_preset_guard() -> Non
 
 
 def test_saved_matrix_can_be_restored_after_target_is_reassigned() -> None:
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert "def _output_for_saved_target" in manager_source
     assert "self._output_for_saved_target(entity_id, snapshot)" in manager_source
     assert "self._recovery_entity_ids" in manager_source
@@ -120,7 +128,7 @@ def test_saved_matrix_can_be_restored_after_target_is_reassigned() -> None:
 
 
 def test_store_read_failure_pauses_updates_until_recovery_retry() -> None:
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert "self._recovery_pending = True" in manager_source
     assert "Saved-state journal could not be read; updates paused while retrying" in manager_source
 
@@ -134,7 +142,7 @@ def test_spectrum_balancing_preference_is_preserved_during_migration() -> None:
 
 
 def test_deferred_restoration_is_retried_without_expiring_saved_snapshots() -> None:
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert "_schedule_recovery_retry" in manager_source
     assert 'journal.get("deferred_matrix_restores")' in manager_source
     assert 'journal.get("deferred_theme_restores")' in manager_source
@@ -144,7 +152,7 @@ def test_deferred_restoration_is_retried_without_expiring_saved_snapshots() -> N
 
 
 def test_powered_on_devices_get_a_configurable_warmup_and_are_refreshed() -> None:
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     const_source = (COMPONENT_DIR / "const.py").read_text()
     config_source = (COMPONENT_DIR / "config_flow.py").read_text()
     assert "DEFAULT_DEVICE_WARMUP_DELAY = 12" in const_source
@@ -155,7 +163,7 @@ def test_powered_on_devices_get_a_configurable_warmup_and_are_refreshed() -> Non
 
 
 def test_theme_light_and_matrix_restoration_are_parallel_and_bounded() -> None:
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert "self._async_attempt_matrix_restore(entity_id, snapshot)" in manager_source
     assert "theme_results = await asyncio.gather" in manager_source
     assert "timeout=15" in manager_source
@@ -173,7 +181,7 @@ def test_visible_name_is_music_artwork_lighting_without_changing_domain() -> Non
 
 
 def test_offline_matrix_does_not_get_overwritten_before_its_saved_state_is_restored() -> None:
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert "if output.entity_id not in deferred_matrix" in manager_source
     assert 'pending_behavior = snapshot.get("_pending_end_behavior")' in manager_source
     journal_source = (COMPONENT_DIR / "session_journal.py").read_text()
@@ -194,7 +202,7 @@ def test_wled_http_calls_have_bounded_timeouts_for_unresponsive_devices() -> Non
 def test_device_warmup_timer_binds_entity_id_into_callback_correctly() -> None:
     import ast
 
-    source = (COMPONENT_DIR / "manager.py").read_text()
+    source = coordinator_source()
     tree = ast.parse(source)
     assert "from functools import partial" in source
     manager_class = next(
@@ -233,7 +241,7 @@ def test_warmup_help_text_applies_to_all_configured_outputs() -> None:
 
 def test_current_source_sensor_and_diagnostics_expose_priority_without_artwork_urls() -> None:
     source = (COMPONENT_DIR / "sensor.py").read_text()
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert "MusicArtworkCurrentSourceSensor" in source
     assert 'f"{entry.entry_id}_current_source"' in source
     assert "source_diagnostics" in source
@@ -318,7 +326,7 @@ def test_dashboard_tuning_controls_are_exposed_and_live_applied() -> None:
     assert "async_update_listener" in setup_source
     assert "async_apply_live_options" in setup_source
 
-    manager_source = (component / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert "LIVE_TUNABLE_OPTIONS" in manager_source
     assert "self._last_theme_palette" in manager_source
     assert "Force a recolor from the cached palette" in manager_source
@@ -391,7 +399,7 @@ def test_dashboard_behavior_toggles_and_live_selects_are_available() -> None:
     assert "MusicArtworkPlaybackEndGraceNumber" in number_source
     assert "MusicArtworkDeviceWarmupNumber" in number_source
 
-    manager_source = (component / "manager.py").read_text()
+    manager_source = coordinator_source()
     for option in (
         "CONF_MATRIX_TURN_ON", "CONF_FADE_TO_BLACK", "CONF_FADE_THEME_WITH_MATRIX", "CONF_THEME_TURN_ON",
         "CONF_PREVENT_DARK_COLORS", "CONF_BALANCE_THEME_SPECTRUM",
@@ -422,7 +430,7 @@ def test_timing_controls_apply_live_and_room_end_behavior_is_explicit() -> None:
 
     component = COMPONENT_DIR
     number_source = (component / "number.py").read_text()
-    manager_source = (component / "manager.py").read_text()
+    manager_source = coordinator_source()
     config_flow_source = (component / "config_flow.py").read_text()
     for key in (
         "CONF_SOURCE_STABILIZATION", "CONF_END_GRACE", "CONF_DEVICE_WARMUP_DELAY",
@@ -463,7 +471,7 @@ def test_no_blunt_multi_setting_lighting_mood_presets() -> None:
 
 def test_matrix_black_playback_end_choice_is_retired_and_migrates_to_off() -> None:
     config_source = (COMPONENT_DIR / "config_flow.py").read_text()
-    manager_source = (COMPONENT_DIR / "manager.py").read_text()
+    manager_source = coordinator_source()
     assert '"value": "black"' not in config_source
     const_source = (COMPONENT_DIR / "const.py").read_text()
     assert "normalize_end_behavior" in config_source
@@ -477,7 +485,7 @@ def test_decorative_lights_can_follow_matrix_fade_to_black() -> None:
 
     component = COMPONENT_DIR
     select_source = (component / "select.py").read_text()
-    manager_source = (component / "manager.py").read_text()
+    manager_source = coordinator_source()
     strings = json.loads((component / "strings.json").read_text())
     assert "CONF_THEME_FADE_MODE" in select_source
     assert "_async_fade_theme_lights_to_black" in manager_source
