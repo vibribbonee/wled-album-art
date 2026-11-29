@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.16.6 — Follow the matrix to a new address
+## 0.16.6 — Animated Last.fm covers again
+
+- Last.fm now lists covers as still images. The animated search also tries the animated (.gif) version of each cover and keeps it only when it really moves. A refused guess counts as a miss, not a failed download.
+
+## 0.16.5 — Follow the matrix to a new address
 
 - Re-read the WLED integration's address before each request. When the matrix gets a new IP and Home Assistant's WLED integration finds it, artwork keeps updating without reloading this integration.
 
