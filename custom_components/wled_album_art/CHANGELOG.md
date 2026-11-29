@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.8 — One download per cover
+
+- The animated search downloads each Last.fm cover once instead of at every size in two formats (eight downloads per song). Last.fm returns a cover in its original format whatever extension is asked for, so one request shows whether it is animated. Fewer downloads also stop the timeouts that paused Last.fm lookups.
+
 ## 0.16.7 — See which covers were tried
 
 - The status sensor's lookup details list the cover images each search tried, with what came back (type, size, animated or still). This shows why a song stays still without exposing keys.

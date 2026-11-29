@@ -658,7 +658,27 @@ async def test_diagnostics_list_tried_images_without_hosts_or_keys():
     lookup.configure("lastfm_only", "secret-key")
     assert await lookup.async_lookup("Song", "Artist") is None
     attempts = lookup.diagnostics()["image_attempts"]
-    assert [a["image"] for a in attempts] == ["/i/u/300x300/still.gif", "/i/u/300x300/still.png"]
+    assert [a["image"] for a in attempts] == ["/i/u/300x300/still.gif"]
     assert attempts[0]["result"] == "not_found"
-    assert attempts[1]["result"] == "still_image" and attempts[1]["animated"] is False
     assert "secret-key" not in str(attempts)
+
+
+@pytest.mark.asyncio
+async def test_animated_search_checks_each_upload_once():
+    sizes = ["34s", "64s", "174s", "300x300"]
+    payload = {"track": {"name": "S", "artist": {"name": "A"}, "album": {"title": "Al", "image": [
+        {"#text": f"https://lastfm.freetls.fastly.net/i/u/{s}/abc.png", "size": s} for s in sizes]}}}
+    fetched = []
+
+    def handler(url, params):
+        if params.get("method"):
+            return Response(payload)
+        fetched.append(url)
+        response = Response(image=IMAGE_BYTES, url=url)
+        response.headers["Content-Type"] = "image/jpeg"
+        return response
+
+    lookup = OnlineArtworkLookup(Session(handler), animated_only=True)
+    lookup.configure("lastfm_only", "key")
+    assert await lookup.async_lookup("S", "A") is None
+    assert fetched == ["https://lastfm.freetls.fastly.net/i/u/300x300/abc.gif"]

@@ -884,6 +884,7 @@ class OnlineArtworkLookup:
             return []
         unsupported_host = False
         image_urls: list[str] = []
+        seen_images: set[str] = set()
         for entry in reversed(images):
             if not isinstance(entry, dict):
                 continue
@@ -894,16 +895,21 @@ class OnlineArtworkLookup:
                 and parsed.scheme in {"http", "https"} and parsed.hostname
             ):
                 if self._is_trusted_lastfm_host(parsed.hostname):
-                    # The API lists still .png/.jpg renditions; an animated upload is
-                    # served from the same path as .gif. Only animated results count
-                    # during an animation search, so a still .gif is skipped there.
-                    candidates = (
-                        [gif_variant(image_url), image_url] if self._animated_only else [image_url]
-                    )
-                    for candidate in candidates:
-                        if candidate and candidate not in image_urls:
-                            image_urls.append(candidate)
-                    if len(image_urls) >= 8:
+                    if self._animated_only:
+                        # Every size is a rendition of one upload, and the image CDN
+                        # returns that upload's own format whatever extension is asked.
+                        # One request per upload (largest size, as .gif) tells whether
+                        # it is animated; the other sizes would repeat the same answer.
+                        upload = parsed.path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+                        if upload in seen_images:
+                            continue
+                        seen_images.add(upload)
+                        candidate = gif_variant(image_url) or image_url
+                    else:
+                        candidate = image_url
+                    if candidate not in image_urls:
+                        image_urls.append(candidate)
+                    if len(image_urls) >= 6:
                         break
                 else:
                     unsupported_host = True
