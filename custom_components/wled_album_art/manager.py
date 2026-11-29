@@ -75,7 +75,7 @@ from .const import (
     DOMAIN,
 )
 from .artwork_fetcher import ArtworkFetcher
-from .artwork_pins import ArtworkPins, async_get_pins
+from .artwork_pins import ArtworkPins, async_get_pins, track_identity
 from .matrix_control import MatrixOutput
 from .online_artwork import OnlineArtworkLookup
 from .music_metadata import artwork_match_description
@@ -181,6 +181,9 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
         self._player_artwork: PlayerArtwork | None = None
         self._artwork_pins: ArtworkPins | None = None
         self._open_issues: set[str] = set()
+        # (artist, title) -> albums the track is on, for album pins.
+        self._track_albums: dict[tuple, tuple[str, ...]] = {}
+        self._track_album_lookups: set[tuple] = set()
         self._issues_checked = False
         self._artwork_provider_revision = 0
         self.legacy_source_entity = entry.data.get(CONF_SOURCE_ENTITY)
@@ -1161,11 +1164,50 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
     def _pinned_artwork_url(self, state) -> str | None:
         if self._artwork_pins is None or state is None or self._is_video_media(state):
             return None
-        return self._artwork_pins.url_for(state.attributes)
+        pinned = self._artwork_pins.url_for(state.attributes)
+        if pinned:
+            return pinned
+        artist, album, title = track_identity(state.attributes)
+        if album or not title or not self._artwork_pins.has_album_pins_for(artist):
+            return None
+        # The player reports no album, but an album by this artist is pinned:
+        # find out which albums this track is on (once per track, in the
+        # background) and use the pin if one of them matches.
+        track = (normalize_input_name(artist), normalize_input_name(title))
+        if track not in self._track_albums:
+            self._async_find_track_albums(track, title, artist)
+            return None
+        for found in self._track_albums[track]:
+            if url := self._artwork_pins.album_url(artist, found):
+                return url
+        return None
+
+    @callback
+    def _async_find_track_albums(self, track: tuple, title: str, artist: str) -> None:
+        if track in self._track_album_lookups or not self.online_artwork_lookup_enabled:
+            return
+
+        async def find() -> None:
+            try:
+                albums = await self._online_artwork_lookup.async_track_albums(title, artist)
+            finally:
+                self._track_album_lookups.discard(track)
+            self._track_albums[track] = tuple(albums)
+            while len(self._track_albums) > 256:
+                self._track_albums.pop(next(iter(self._track_albums)))
+            if albums and not self._stopping:
+                self._schedule_update(immediate=True)
+
+        self._track_album_lookups.add(track)
+        self.entry.async_create_background_task(
+            self.hass, find(), f"{DOMAIN} album lookup for a pinned album"
+        )
 
     @callback
     def _artwork_pins_changed(self) -> None:
         """A pin changes the artwork URLs, and with them the track key."""
+        # Tracks whose album was not found can be looked up again for a new pin.
+        self._track_albums = {k: v for k, v in self._track_albums.items() if v}
         self._schedule_update(immediate=True)
 
     @staticmethod

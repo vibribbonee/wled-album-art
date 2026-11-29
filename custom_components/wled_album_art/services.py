@@ -56,8 +56,9 @@ def _target(hass: HomeAssistant, data: dict) -> tuple[str, str, str]:
         name = name or (now_album if scope == "album" else now_title)
     if not artist or not name:
         raise ServiceValidationError(
-            f"The current player reports no {'album' if scope == 'album' else 'title'}; "
-            "give one explicitly or use the other scope."
+            f"The current player reports no {'album' if scope == 'album' else 'title'}. "
+            + ("Give the album name (it then also matches this player's tracks from that album), "
+               "or use scope: track." if scope == "album" else "Give the title explicitly.")
         )
     return scope, artist, name
 

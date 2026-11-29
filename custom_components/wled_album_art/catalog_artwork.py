@@ -254,6 +254,30 @@ class CatalogArtworkLookup:
                             return image
         return None
 
+    async def async_track_albums(self, title: str, artist: str) -> list[str]:
+        """Albums Deezer lists the track on (singles and compilations included)."""
+        title, artist = _text(title), _text(artist)
+        albums: list[str] = []
+        for credited_artist in _artist_queries(artist):
+            payload = await self._async_json(
+                "deezer", "https://api.deezer.com/search",
+                {"q": f"{credited_artist} {title}", "limit": _MAX_CANDIDATES},
+            )
+            for row in (payload.get("data") or [])[:_MAX_CANDIDATES]:
+                if not isinstance(row, dict):
+                    continue
+                artist_data, album_data = row.get("artist"), row.get("album")
+                if (
+                    isinstance(artist_data, dict) and isinstance(album_data, dict)
+                    and _match_key(artist_data.get("name")) == _match_key(credited_artist)
+                    and _same_title(row.get("title"), title)
+                    and album_data.get("title") and album_data["title"] not in albums
+                ):
+                    albums.append(str(album_data["title"]))
+            if albums:
+                break
+        return albums
+
     async def _async_theaudiodb_cover(
         self, title: str, artist: str, album: str, attempts: dict,
     ) -> bytes | None:

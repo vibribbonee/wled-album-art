@@ -212,6 +212,13 @@ class OnlineArtworkLookup:
         self._from_cache = False
         self._active_key = None
 
+    async def async_track_albums(self, title: str, artist: str) -> list[str]:
+        """Albums a track appears on, for matching album pins; [] when unknown."""
+        try:
+            return await self._catalog.async_track_albums(title, artist)
+        except (CatalogLookupError, aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            return []
+
     def diagnostics(self) -> dict:
         """Describe the last lookup without URLs, credentials, or API payloads."""
         backoff = self._lastfm_backoff()

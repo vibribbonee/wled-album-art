@@ -75,6 +75,16 @@ class ArtworkPins:
                 return self._pins[key]["url"]
         return None
 
+    def has_album_pins_for(self, artist: str) -> bool:
+        artist_key = normalize_input_name(artist)
+        return bool(artist_key) and any(
+            key.startswith(f"album:{artist_key}|") for key in self._pins
+        )
+
+    def album_url(self, artist: str, album: str) -> str | None:
+        key = pin_key("album", artist, album)
+        return self._pins[key]["url"] if key and key in self._pins else None
+
     def pins(self) -> list[dict]:
         return [dict(value, key=key) for key, value in sorted(self._pins.items())]
 

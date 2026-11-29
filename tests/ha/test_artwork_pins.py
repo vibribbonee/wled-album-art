@@ -96,3 +96,31 @@ async def test_a_broken_pin_is_refused_and_nothing_playing_needs_details(hass, a
         await hass.services.async_call(DOMAIN, "pin_artwork", {
             "url": "file:///etc/passwd", "artist": "a", "album": "b"}, blocking=True)
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_an_album_pin_matches_a_player_that_reports_no_album(hass, aioclient_mock):
+    aioclient_mock.get(PLAYER_COVER, content=_png((0, 0, 255)))
+    aioclient_mock.get(PINNED, content=_png((255, 0, 0)))
+    aioclient_mock.get("https://api.deezer.com/search", json={"data": [
+        {"title": "Super Shy", "artist": {"name": "NewJeans"}, "album": {"title": "Super Shy"}},
+        {"title": "Super Shy", "artist": {"name": "NewJeans"}, "album": {"title": "Get Up"}},
+    ]})
+    entry, manager = await _setup(hass)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "online_artwork_lookup": True})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call(DOMAIN, "pin_artwork", {
+        "url": PINNED, "artist": "NewJeans", "album": "Get Up"}, blocking=True)
+
+    hass.states.async_set(SOURCE, "playing", {
+        "media_title": "Super Shy", "media_artist": "NewJeans",
+        "media_content_type": "music", "entity_picture": PLAYER_COVER,
+    })
+    await _refresh(hass, manager)
+    await _refresh(hass, manager)
+    assert manager.artwork_attributes()["artwork_provider"] == "pinned"
+    deezer_calls = [url for method, url, *_ in aioclient_mock.mock_calls if "deezer" in str(url)]
+    await _refresh(hass, manager)
+    assert len([url for method, url, *_ in aioclient_mock.mock_calls if "deezer" in str(url)]) == len(deezer_calls), \
+        "the album is looked up once per track"
+    assert await hass.config_entries.async_unload(entry.entry_id)
