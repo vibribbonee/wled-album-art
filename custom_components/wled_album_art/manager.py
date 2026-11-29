@@ -325,17 +325,6 @@ class AlbumArtManager:
             options, self.matrix_enabled
         )
         self.restore_theme_brightness = self.room_end_behavior == "restore_color_brightness"
-        # Compatibility values for consumers of older manager diagnostics.
-        self.end_behavior = (
-            "keep_lighting" if (self.room_end_behavior, self.matrix_end_behavior) == ("keep", "keep")
-            else "turn_off_all" if (self.room_end_behavior, self.matrix_end_behavior) == ("turn_off", "turn_off")
-            else "turn_off_matrix" if self.matrix_end_behavior == "turn_off"
-            else "keep_last" if self.matrix_end_behavior == "keep"
-            else "restore_previous"
-        )
-        self.end_behavior_choice = (
-            "restore_previous_brightness" if self.restore_theme_brightness else "restore_previous_color"
-        ) if self.end_behavior == "restore_previous" else self.end_behavior
 
     def _configure_artwork_lookups(self, options: dict) -> None:
         """Give missing-cover and animation lookups the same service preferences."""

@@ -432,9 +432,6 @@ def test_timing_controls_apply_live_and_room_end_behavior_is_explicit() -> None:
     assert "self._cancel_session_end()" in manager_source
     assert 'self._schedule_session_end("paused")' in manager_source
     assert 'self._schedule_session_end("stopped")' in manager_source
-    assert '"keep_lighting"' in manager_source
-    assert '"turn_off_matrix"' in manager_source
-    assert '"turn_off_all"' in manager_source
     strings = json.loads((component / "strings.json").read_text())
     room_end = strings["entity"]["select"]["room_end_behavior"]
     matrix_end = strings["entity"]["select"]["matrix_end_behavior"]

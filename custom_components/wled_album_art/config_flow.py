@@ -727,16 +727,16 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
             vol.Required(CONF_END_GRACE, default=current.get(CONF_END_GRACE, DEFAULT_END_GRACE)): vol.All(int, vol.Range(min=0, max=300)),
         })
         fields = {vol.Required("session_end"): section(session_fields, {"collapsed": False})}
-        fields[vol.Required("artwork")] = section(artwork_fields, {"collapsed": False})
+        fields[vol.Required("artwork")] = section(artwork_fields, {"collapsed": True})
         fields[vol.Required("source_filter")] = section(
             source_filter_fields, {"collapsed": True}
         )
         if matrix_selected or theme_selected:
-            fields[vol.Required("no_art")] = section(no_art_fields, {"collapsed": False})
+            fields[vol.Required("no_art")] = section(no_art_fields, {"collapsed": True})
         if matrix_selected or theme_selected:
             fields[vol.Required("power")] = section(power_fields, {"collapsed": False})
         if matrix_selected:
-            fields[vol.Required("matrix")] = section(matrix_fields, {"collapsed": False})
+            fields[vol.Required("matrix")] = section(matrix_fields, {"collapsed": True})
         if theme_selected:
             fields[vol.Required("room_lighting")] = section(theme_fields, {"collapsed": False})
         return vol.Schema(fields)
