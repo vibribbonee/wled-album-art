@@ -9,6 +9,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from functools import partial
 from math import ceil
+from typing import NamedTuple
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -143,6 +144,17 @@ LIVE_TUNABLE_OPTIONS = {
     CONF_BALANCE_THEME_SPECTRUM,
     CONF_RESTORE_THEME_BRIGHTNESS,
 }
+
+
+class SourceScan(NamedTuple):
+    """Configured players grouped by what they offer right now."""
+
+    playing_with_art: list
+    playing_without_art: list
+    ignored_inputs: list
+    unrecognized_no_art_sources: list
+    paused_present: bool
+    preferred_source: SourceCandidate | None
 
 
 class AlbumArtManager:
@@ -2276,6 +2288,70 @@ class AlbumArtManager:
                 output.uploaded_fingerprint = None
         self._last_filename = self.matrix_outputs[0].last_filename if self.matrix_outputs else None
 
+    def _scan_sources(self, source_ids: list[str]) -> SourceScan:
+        """Sort the configured players by what they offer right now.
+
+        Only the preferred playing player is kept, so missing artwork on it
+        never hands the room to a lower-priority player that has a cover.
+        """
+        playing_with_art = []
+        playing_without_art = []
+        ignored_inputs = []
+        unrecognized_no_art_sources = []
+        paused_present = False
+        for entity_id in source_ids:
+            state = self.hass.states.get(entity_id)
+            if state is None:
+                continue
+            if self._is_ignored_input(state):
+                if state.state in ("playing", "buffering"):
+                    ignored_inputs.append((entity_id, state))
+                continue
+            if state.state == "paused" and self._is_music_activity(state):
+                paused_present = True
+            if state.state != "playing":
+                continue
+            image_urls = self._artwork_urls(state)
+            if image_urls:
+                if self._is_music_activity(state):
+                    playing_with_art.append((entity_id, state, image_urls))
+                else:
+                    unrecognized_no_art_sources.append((entity_id, state))
+            elif (
+                self._session_has_artwork_for(state)
+                or (
+                    self._has_music_metadata(state)
+                    and not self._is_video_media(state)
+                )
+            ):
+                playing_without_art.append((entity_id, state, None))
+            else:
+                unrecognized_no_art_sources.append((entity_id, state))
+
+        # Select the room's preferred music source before resolving a cover.
+        # Missing artwork on that player must not hand control to a lower
+        # priority player that happens to have a native image already.
+        preferred_source = first_playing_source(
+            source_ids,
+            [
+                SourceCandidate(entity_id, state, urls or ())
+                for entity_id, state, urls in playing_with_art + playing_without_art
+            ],
+        )
+        if preferred_source is not None:
+            playing_with_art = [
+                candidate for candidate in playing_with_art
+                if candidate[0] == preferred_source.entity_id
+            ]
+            playing_without_art = [
+                candidate for candidate in playing_without_art
+                if candidate[0] == preferred_source.entity_id
+            ]
+        return SourceScan(
+            playing_with_art, playing_without_art, ignored_inputs,
+            unrecognized_no_art_sources, paused_present, preferred_source,
+        )
+
     async def async_refresh_artwork(self) -> None:
         """Retry downloads and online searches even at an unchanged artwork URL."""
         async with self._lock:
@@ -2375,60 +2451,11 @@ class AlbumArtManager:
                 if output.entity_id not in deferred_matrix
             ]
 
-            playing_with_art = []
-            playing_without_art = []
+            (
+                playing_with_art, playing_without_art, ignored_inputs,
+                unrecognized_no_art_sources, paused_present, preferred_source,
+            ) = self._scan_sources(source_ids)
             online_artwork_by_source: dict[str, bytes] = {}
-            ignored_inputs = []
-            unrecognized_no_art_sources = []
-            paused_present = False
-            for entity_id in source_ids:
-                state = self.hass.states.get(entity_id)
-                if state is None:
-                    continue
-                if self._is_ignored_input(state):
-                    if state.state in ("playing", "buffering"):
-                        ignored_inputs.append((entity_id, state))
-                    continue
-                if state.state == "paused" and self._is_music_activity(state):
-                    paused_present = True
-                if state.state != "playing":
-                    continue
-                image_urls = self._artwork_urls(state)
-                if image_urls:
-                    if self._is_music_activity(state):
-                        playing_with_art.append((entity_id, state, image_urls))
-                    else:
-                        unrecognized_no_art_sources.append((entity_id, state))
-                elif (
-                    self._session_has_artwork_for(state)
-                    or (
-                        self._has_music_metadata(state)
-                        and not self._is_video_media(state)
-                    )
-                ):
-                    playing_without_art.append((entity_id, state, None))
-                else:
-                    unrecognized_no_art_sources.append((entity_id, state))
-
-            # Select the room's preferred music source before resolving a cover.
-            # Missing artwork on that player must not hand control to a lower
-            # priority player that happens to have a native image already.
-            preferred_source = first_playing_source(
-                source_ids,
-                [
-                    SourceCandidate(entity_id, state, urls or ())
-                    for entity_id, state, urls in playing_with_art + playing_without_art
-                ],
-            )
-            if preferred_source is not None:
-                playing_with_art = [
-                    candidate for candidate in playing_with_art
-                    if candidate[0] == preferred_source.entity_id
-                ]
-                playing_without_art = [
-                    candidate for candidate in playing_without_art
-                    if candidate[0] == preferred_source.entity_id
-                ]
 
             # Resolve missing covers only for audio candidates the normal source
             # filter already accepts. In particular, this never searches generic
@@ -2673,52 +2700,12 @@ class AlbumArtManager:
                 )
                 if ready_outputs:
                     await self._async_detect_resolution()
-                image_provider = "player"
-                image_match = None
-                image_is_animation_upgrade = False
-                if key == self._artwork_source_key and self._artwork_source_bytes is not None:
-                    image_bytes = self._artwork_source_bytes
-                    image_provider = self._artwork_metadata.get("artwork_provider") or "player"
-                    image_match = self._artwork_metadata.get("artwork_match")
-                    image_is_animation_upgrade = bool(self._artwork_metadata.get("is_animation_upgrade"))
-                elif source_entity in online_artwork_by_source:
-                    image_bytes = online_artwork_by_source[source_entity]
-                    image_provider = self._online_artwork_lookup.diagnostics()["matched_provider"] or "online"
-                    image_match = self._online_artwork_lookup.diagnostics().get("matched_query")
-                else:
-                    try:
-                        image_bytes = await self._artwork_fetcher.async_fetch_candidates(selected_urls)
-                        pinned = self._pinned_artwork_url(state)
-                        if pinned and self._artwork_fetcher.last_fetched_url == pinned:
-                            image_provider = "pinned"
-                    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, OSError):
-                        # A player may expose a stale proxy URL rather than a valid
-                        # image. A metadata lookup is still useful for audio-only
-                        # players, but a TV/video source remains opt-in through its
-                        # normal source artwork and is never searched here.
-                        title = state.attributes.get("media_title")
-                        artist = (
-                            state.attributes.get("media_artist")
-                            or state.attributes.get("media_album_artist")
-                        )
-                        if not (
-                            self.online_artwork_lookup_enabled
-                            and not self._is_video_media(state)
-                            and title and artist
-                        ):
-                            raise
-                        ready, fallback_image = self._cached_missing_cover(
-                            title, artist, state.attributes.get("media_album_name"),
-                            "Searching online for a replacement cover",
-                        )
-                        if not ready:
-                            return
-                        self._schedule_artwork_retry()
-                        if not fallback_image:
-                            raise
-                        image_bytes = fallback_image
-                        image_provider = self._online_artwork_lookup.diagnostics()["matched_provider"] or "online"
-                        image_match = self._online_artwork_lookup.diagnostics().get("matched_query")
+                loaded = await self._async_load_artwork(
+                    key, state, source_entity, selected_urls, online_artwork_by_source
+                )
+                if loaded is None:
+                    return
+                image_bytes, image_provider, image_match, image_is_animation_upgrade = loaded
                 prepared = self._artwork_data
                 if (
                     key != self._artwork_source_key or prepared is None
@@ -2925,6 +2912,62 @@ class AlbumArtManager:
                 _LOGGER.warning("Album-art update failed: %s", safe_error)
                 self._set_status("Artwork update failed", safe_error)
                 self._schedule_failure_retry()
+
+    async def _async_load_artwork(
+        self, key, state, source_entity: str, selected_urls, online_artwork_by_source: dict
+    ) -> tuple[bytes, str, dict | None, bool] | None:
+        """Return (image, provider, match, is_animation_upgrade) for the selected track.
+
+        None means an online replacement search is still running; the update
+        that finishes it picks the result up. Download errors propagate.
+        """
+        image_provider = "player"
+        image_match = None
+        image_is_animation_upgrade = False
+        if key == self._artwork_source_key and self._artwork_source_bytes is not None:
+            image_bytes = self._artwork_source_bytes
+            image_provider = self._artwork_metadata.get("artwork_provider") or "player"
+            image_match = self._artwork_metadata.get("artwork_match")
+            image_is_animation_upgrade = bool(self._artwork_metadata.get("is_animation_upgrade"))
+        elif source_entity in online_artwork_by_source:
+            image_bytes = online_artwork_by_source[source_entity]
+            image_provider = self._online_artwork_lookup.diagnostics()["matched_provider"] or "online"
+            image_match = self._online_artwork_lookup.diagnostics().get("matched_query")
+        else:
+            try:
+                image_bytes = await self._artwork_fetcher.async_fetch_candidates(selected_urls)
+                pinned = self._pinned_artwork_url(state)
+                if pinned and self._artwork_fetcher.last_fetched_url == pinned:
+                    image_provider = "pinned"
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, OSError):
+                # A player may expose a stale proxy URL rather than a valid
+                # image. A metadata lookup is still useful for audio-only
+                # players, but a TV/video source remains opt-in through its
+                # normal source artwork and is never searched here.
+                title = state.attributes.get("media_title")
+                artist = (
+                    state.attributes.get("media_artist")
+                    or state.attributes.get("media_album_artist")
+                )
+                if not (
+                    self.online_artwork_lookup_enabled
+                    and not self._is_video_media(state)
+                    and title and artist
+                ):
+                    raise
+                ready, fallback_image = self._cached_missing_cover(
+                    title, artist, state.attributes.get("media_album_name"),
+                    "Searching online for a replacement cover",
+                )
+                if not ready:
+                    return None
+                self._schedule_artwork_retry()
+                if not fallback_image:
+                    raise
+                image_bytes = fallback_image
+                image_provider = self._online_artwork_lookup.diagnostics()["matched_provider"] or "online"
+                image_match = self._online_artwork_lookup.diagnostics().get("matched_query")
+        return image_bytes, image_provider, image_match, image_is_animation_upgrade
 
     async def _async_apply_no_art_scene(
         self,
