@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.17.0 — Room lights switch off again, and pinned artwork
+
+- Fix room lights staying on after music when Home Assistant restarted mid-song. The resumed session restored the lights and then recorded them again before the bulbs had reported back, so a light that was off before the music was remembered as on. It now keeps the state it just restored.
+- Switching a room light on for the music no longer counts as the light reconnecting, which held it back for the device warm-up delay at the start of every session.
+- New `wled_album_art.pin_artwork` service: pin an image or GIF to the album (or track) that is playing, or to any artist and album. It is used on every player ahead of the player's cover and online searches, kept across restarts, and checked when you pin it. Use it for animated covers a cover service does not return. `unpin_artwork` and `list_pinned_artwork` manage pins.
+- Options are now read in one place for startup and for live dashboard changes. Before, values set before a restart skipped some range checks, and power settings could behave differently until the next reload.
+- One changelog for the project instead of two.
+
+## 0.16.9 — MusicBrainz covers again
+
+- The Cover Art Archive now redirects through archive.org itself before its image servers. That host was not on the trusted list, so every MusicBrainz cover was refused. It is accepted now; look-alike hosts are still refused.
+
+## 0.16.8 — One download per cover
+
+- The animated search downloads each Last.fm cover once instead of at every size in two formats (eight downloads per song). Last.fm returns a cover in its original format whatever extension is asked for, so one request shows whether it is animated. Fewer downloads also stop the timeouts that paused Last.fm lookups.
+
+## 0.16.7 — See which covers were tried
+
+- The status sensor's lookup details list the cover images each search tried, with what came back (type, size, animated or still). This shows why a song stays still without exposing keys.
+
+## 0.16.6 — Animated Last.fm covers again
+
+- Last.fm now lists covers as still images. The animated search also tries the animated (.gif) version of each cover and keeps it only when it really moves. A refused guess counts as a miss, not a failed download.
+
 ## 0.16.5 — Follow the matrix to a new address
 
 - Re-read the WLED integration's address before each request. When the matrix gets a new IP and Home Assistant's WLED integration finds it, artwork keeps updating without reloading this integration.
