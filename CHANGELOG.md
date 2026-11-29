@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.3 — Lights-only setups and album pins everywhere
+
+- Fix creating an entry, or saving **Configure**, without a matrix. The empty matrix field was rejected by Home Assistant's entity picker, so room-lights-only setups could not be saved.
+- Album pins now also work on players that report no album name (several Cast and Music Assistant players). Pin the album by name once; when a track by that artist plays without an album, the integration asks Deezer which albums it is on (once per track, only with online cover search on) and uses the pin if one matches.
+- A clearer message when pinning an album on such a player.
+- Internal: the options form uses the same validation as the integration itself, the playback update is split into smaller steps, and setup and both Configure pages are now tested.
+
 ## 0.17.2 — Key problems under Repairs
 
 - A Last.fm or TheAudioDB key that the service rejects now shows up under **Settings → Repairs**, naming the service and what to check. It clears itself once the key is accepted. Before, it only appeared deep in diagnostics while that service was silently skipped.
