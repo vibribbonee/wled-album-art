@@ -443,5 +443,11 @@
         "track": "Track"
       }
     }
+  },
+  "issues": {
+    "rejected_api_key": {
+      "title": "{service} rejected its API key",
+      "description": "Music Artwork Lighting ({entry}) cannot search {service} because the service rejected the API key. Open the integration, choose **Configure**, and check the key under **Artwork**. For Last.fm, use the API key, not the shared secret. Other cover services keep working meanwhile, and this message disappears once the key is accepted."
+    }
   }
 }

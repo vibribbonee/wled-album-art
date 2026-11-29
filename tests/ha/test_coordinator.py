@@ -169,3 +169,21 @@ async def test_dashboard_option_changes_apply_live_without_reloading(hass):
     assert manager.end_grace_seconds == 300
     assert manager.pause_behavior == "hold"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_rejected_api_key_is_shown_under_repairs_until_it_works(hass):
+    from homeassistant.helpers import issue_registry as ir
+
+    entry = _entry(online_artwork_lookup=True)
+    manager = await _setup(hass, entry)
+    issue_id = f"rejected_api_key_{entry.entry_id}_lastfm"
+    registry = ir.async_get(hass)
+    with patch.object(type(manager), "_rejected_api_keys", return_value={"Last.fm"}):
+        manager._set_status("Waiting for playback")
+    issue = registry.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None and issue.translation_placeholders["service"] == "Last.fm"
+
+    with patch.object(type(manager), "_rejected_api_keys", return_value=set()):
+        manager._set_status("Waiting for playback")
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    assert await hass.config_entries.async_unload(entry.entry_id)

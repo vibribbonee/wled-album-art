@@ -17,6 +17,7 @@ from homeassistant.const import CONF_HOST
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import (
     async_call_later,
@@ -98,6 +99,7 @@ _LOGGER = logging.getLogger(__name__)
 # How long a just-restored original light state stays authoritative for a
 # session that resumes before the bulb has reported its new state.
 RESTORED_SNAPSHOT_REUSE_SECONDS = 120
+REJECTED_KEY_REASONS = {"invalid_api_key", "suspended_api_key"}
 
 # These options can be safely applied without a full integration reload.
 # Hardware selection, dimensions, and source lists still use Home Assistant's
@@ -179,6 +181,8 @@ class AlbumArtManager:
         self._missing_cover_failed_request: tuple | None = None
         self._player_artwork: PlayerArtwork | None = None
         self._artwork_pins: ArtworkPins | None = None
+        self._open_issues: set[str] = set()
+        self._issues_checked = False
         self._artwork_provider_revision = 0
         self.legacy_source_entity = entry.data.get(CONF_SOURCE_ENTITY)
 
@@ -1023,6 +1027,7 @@ class AlbumArtManager:
             "Matrix artwork off", "Matrix artwork enabled", "Matrix test complete",
         )):
             self._last_error = None
+        self._sync_repair_issues()
         listeners = set(self._status_listeners)
         if notify_entities:
             listeners.update(self._entity_state_listeners)
@@ -1031,6 +1036,39 @@ class AlbumArtManager:
                 listener()
             except Exception:  # noqa: BLE001 - diagnostics must never interrupt playback
                 _LOGGER.debug("A status listener failed", exc_info=True)
+
+    def _rejected_api_keys(self) -> set[str]:
+        """Cover services that refused their configured key."""
+        rejected = set()
+        for lookup in (self._online_artwork_lookup, self._animated_artwork_lookup):
+            details = lookup.diagnostics()
+            if details.get("lastfm_backoff_reason") in REJECTED_KEY_REASONS:
+                rejected.add("Last.fm")
+            catalog = details.get("catalog_services") or {}
+            if catalog.get("theaudiodb_backoff_reason") in REJECTED_KEY_REASONS:
+                rejected.add("TheAudioDB")
+        return rejected
+
+    @callback
+    def _sync_repair_issues(self) -> None:
+        """Show a rejected API key under Settings → Repairs; clear it once it works."""
+        rejected = self._rejected_api_keys() if self.online_artwork_lookup_enabled else set()
+        for service in ("Last.fm", "TheAudioDB"):
+            issue_id = f"rejected_api_key_{self.entry.entry_id}_{service.replace('.', '').lower()}"
+            if service in rejected:
+                if issue_id in self._open_issues:
+                    continue
+                ir.async_create_issue(
+                    self.hass, DOMAIN, issue_id, is_fixable=False,
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_key="rejected_api_key",
+                    translation_placeholders={"service": service, "entry": self.entry.title},
+                )
+                self._open_issues.add(issue_id)
+            elif issue_id in self._open_issues or not self._issues_checked:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+                self._open_issues.discard(issue_id)
+        self._issues_checked = True
 
     @property
     def restoration_retry_available(self) -> bool:
