@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.9 — MusicBrainz covers again
+
+- The Cover Art Archive now redirects through archive.org itself before its image servers. That host was not on the trusted list, so every MusicBrainz cover was refused. It is accepted now; look-alike hosts are still refused.
+
 ## 0.16.8 — One download per cover
 
 - The animated search downloads each Last.fm cover once instead of at every size in two formats (eight downloads per song). Last.fm returns a cover in its original format whatever extension is asked for, so one request shows whether it is animated. Fewer downloads also stop the timeouts that paused Last.fm lookups.

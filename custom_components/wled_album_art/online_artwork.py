@@ -1004,4 +1004,5 @@ class OnlineArtworkLookup:
     def _is_trusted_archive_host(host: str) -> bool:
         """Accept the Cover Art Archive and its archive.org image CDN."""
         host = host.casefold().rstrip(".")
-        return host == "coverartarchive.org" or host.endswith(".archive.org")
+        # The archive now redirects through archive.org itself before its ia*.us.archive.org CDN.
+        return host in {"coverartarchive.org", "archive.org"} or host.endswith(".archive.org")

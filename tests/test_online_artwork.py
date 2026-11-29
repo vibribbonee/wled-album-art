@@ -682,3 +682,14 @@ async def test_animated_search_checks_each_upload_once():
     lookup.configure("lastfm_only", "key")
     assert await lookup.async_lookup("S", "A") is None
     assert fetched == ["https://lastfm.freetls.fastly.net/i/u/300x300/abc.gif"]
+
+
+@pytest.mark.parametrize("host,trusted", [
+    ("coverartarchive.org", True),
+    ("archive.org", True),
+    ("ia800503.us.archive.org", True),
+    ("evilarchive.org", False),
+    ("archive.org.evil.example", False),
+])
+def test_cover_art_archive_redirect_hosts(host, trusted):
+    assert OnlineArtworkLookup._is_trusted_archive_host(host) is trusted
