@@ -3,13 +3,21 @@ from __future__ import annotations
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.const import EVENT_STATE_CHANGED, MATCH_ALL
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .entity import device_info
 from .const import DOMAIN
+
+
+# Palettes and match details are rewritten on every track; history only needs
+# the state (track or primary colour).
+ARTWORK_BULK_ATTRIBUTES = frozenset({
+    "palette_rgb", "palette_hex", "theme_colors_rgb", "theme_colors_hex",
+    "artwork_match", "artwork_match_description", "source_selection_reason",
+})
 
 
 async def async_setup_entry(
@@ -35,16 +43,13 @@ class WLEDAlbumArtStatusSensor(SensorEntity):
     _attr_name = "Status"
     _attr_icon = "mdi:information-outline"
     _attr_should_poll = False
+    # Diagnostics change constantly; keep them out of the recorder database.
+    _unrecorded_attributes = frozenset({MATCH_ALL})
 
     def __init__(self, entry: ConfigEntry, manager) -> None:
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_status"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self) -> str:
@@ -70,16 +75,13 @@ class MusicArtworkCurrentSourceSensor(SensorEntity):
     _attr_icon = "mdi:music-note"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_should_poll = False
+    # Diagnostics change constantly; keep them out of the recorder database.
+    _unrecorded_attributes = frozenset({MATCH_ALL})
 
     def __init__(self, entry: ConfigEntry, manager) -> None:
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_current_source"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self) -> str:
@@ -141,16 +143,12 @@ class MusicArtworkNowPlayingSensor(SensorEntity):
     _attr_name = "Now playing"
     _attr_icon = "mdi:music-circle"
     _attr_should_poll = False
+    _unrecorded_attributes = ARTWORK_BULK_ATTRIBUTES
 
     def __init__(self, entry: ConfigEntry, manager) -> None:
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_now_playing"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self) -> str:
@@ -191,8 +189,11 @@ class MusicArtworkNowPlayingSensor(SensorEntity):
     @callback
     def _handle_image_state_change(self, event) -> None:
         """Follow proxy-token changes and image writes after manager updates."""
-        if event.data.get("entity_id") == self._manager.artwork_image_entity_id:
-            self.async_write_ha_state()
+        self.async_write_ha_state()
+
+    @callback
+    def _is_artwork_image(self, event_data) -> bool:
+        return event_data.get("entity_id") == self._manager.artwork_image_entity_id
 
     async def async_added_to_hass(self) -> None:
         """Update when the active player or its track changes."""
@@ -200,9 +201,13 @@ class MusicArtworkNowPlayingSensor(SensorEntity):
         self.async_on_remove(
             self._manager.async_add_entity_state_listener(self.async_write_ha_state)
         )
-        self.async_on_remove(
-            self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._handle_image_state_change)
-        )
+        # The filter runs inline, so the rest of Home Assistant's state changes
+        # never schedule work here. (The image entity's ID can change, so it is
+        # read on each event rather than fixed at subscription.)
+        self.async_on_remove(self.hass.bus.async_listen(
+            EVENT_STATE_CHANGED, self._handle_image_state_change,
+            event_filter=self._is_artwork_image,
+        ))
 
 
 class MusicArtworkColorsSensor(SensorEntity):
@@ -212,16 +217,12 @@ class MusicArtworkColorsSensor(SensorEntity):
     _attr_translation_key = "artwork_colors"
     _attr_icon = "mdi:palette"
     _attr_should_poll = False
+    _unrecorded_attributes = ARTWORK_BULK_ATTRIBUTES
 
     def __init__(self, entry: ConfigEntry, manager) -> None:
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_artwork_colors"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     @property
     def native_value(self) -> str:
@@ -247,16 +248,13 @@ class MusicArtworkDeviceHealthSensor(SensorEntity):
     _attr_icon = "mdi:heart-pulse"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_should_poll = False
+    # Diagnostics change constantly; keep them out of the recorder database.
+    _unrecorded_attributes = frozenset({MATCH_ALL})
 
     def __init__(self, entry: ConfigEntry, manager) -> None:
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_device_health"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     def _health(self) -> tuple[str, dict]:
         """Build a compact health summary from the manager's safe diagnostics."""

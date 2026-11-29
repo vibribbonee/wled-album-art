@@ -6,10 +6,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .entity import device_info
 from .const import (
     CONF_BLACK_PAUSE,
     CONF_DEVICE_WARMUP_DELAY,
@@ -72,12 +72,7 @@ class _MusicArtworkLiveNumber(NumberEntity):
         self._manager = manager
         self._option_key = option_key
         self._attr_unique_id = f"{entry.entry_id}_{option_key}_control"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     async def async_added_to_hass(self) -> None:
         """Refresh number values when options change outside the dashboard."""

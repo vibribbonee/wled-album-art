@@ -5,10 +5,11 @@ from datetime import datetime
 
 from homeassistant.components.image import ImageEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import MATCH_ALL
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .entity import device_info
 from .const import DOMAIN
 
 
@@ -29,17 +30,14 @@ class MusicArtworkImage(ImageEntity):
     _attr_translation_key = "artwork"
     _attr_icon = "mdi:album"
     _attr_should_poll = False
+    # Same values as the Artwork colors sensor, which keeps the history.
+    _unrecorded_attributes = frozenset({MATCH_ALL})
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, manager) -> None:
         super().__init__(hass)
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_artwork"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     @property
     def available(self) -> bool:

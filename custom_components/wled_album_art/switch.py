@@ -4,10 +4,10 @@ from __future__ import annotations
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .entity import device_info
 from .const import (
     CONF_ANIMATED_ARTWORK,
     CONF_FADE_TO_BLACK,
@@ -62,12 +62,7 @@ class _MusicArtworkSwitchBase(SwitchEntity):
 
     def __init__(self, entry: ConfigEntry, manager) -> None:
         self._manager = manager
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     async def async_added_to_hass(self) -> None:
         """Refresh switch states when options change outside the dashboard."""

@@ -5,8 +5,8 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.device_registry import DeviceInfo
 
+from .entity import device_info
 from .const import DOMAIN
 
 
@@ -39,12 +39,7 @@ class WLEDAlbumArtRefreshButton(ButtonEntity):
         self._entry = entry
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_refresh"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     async def async_press(self) -> None:
         await self._manager.async_refresh_artwork()
@@ -61,12 +56,7 @@ class WLEDAlbumArtRetryRestoreButton(ButtonEntity):
     def __init__(self, entry: ConfigEntry, manager) -> None:
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_retry_restore"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     @property
     def available(self) -> bool:
@@ -100,12 +90,7 @@ class WLEDAlbumArtTestThemeLightsButton(ButtonEntity):
     def __init__(self, entry: ConfigEntry, manager) -> None:
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_test_theme_lights"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     async def async_press(self) -> None:
         await self._manager.async_test_theme_lights()
@@ -122,12 +107,7 @@ class WLEDAlbumArtTestMatrixButton(ButtonEntity):
     def __init__(self, entry: ConfigEntry, manager) -> None:
         self._manager = manager
         self._attr_unique_id = f"{entry.entry_id}_test_matrix"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     async def async_press(self) -> None:
         await self._manager.async_test_matrix()

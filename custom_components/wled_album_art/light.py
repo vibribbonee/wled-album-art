@@ -4,10 +4,10 @@ from __future__ import annotations
 from homeassistant.components.light import ColorMode, LightEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .entity import device_info
 from .const import CONF_NO_ART_BRIGHTNESS, CONF_NO_ART_COLOR, CONF_NO_ART_LAST_COLOR, DEFAULT_NO_ART_COLOR, DOMAIN
 from .controls import async_set_live_options
 
@@ -44,12 +44,7 @@ class MusicArtworkFallbackColorLight(LightEntity):
             saved_color = tuple(DEFAULT_NO_ART_COLOR)
         self._last_color = tuple(manager.no_art_color) if any(manager.no_art_color) else saved_color
         self._attr_unique_id = f"{entry.entry_id}_no_art_fallback_color_control"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer="Music Artwork Lighting",
-            model="Home Assistant custom integration",
-        )
+        self._attr_device_info = device_info(entry)
 
     async def async_added_to_hass(self) -> None:
         """Track fallback-color changes made from Configure or another entity."""
