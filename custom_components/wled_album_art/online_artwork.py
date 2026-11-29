@@ -231,6 +231,7 @@ class OnlineArtworkLookup:
                 if backoff and isfinite(backoff[1]) else None
             ),
             "catalog_services": self._catalog.diagnostics(),
+            "image_attempts": list(getattr(self, "_image_attempts", [])),
             "retry_pending": self.next_retry_delay is not None,
             "retry_after_seconds": (
                 ceil(self.next_retry_delay) if self.next_retry_delay is not None else None
@@ -412,6 +413,8 @@ class OnlineArtworkLookup:
                 if blocked := self._catalog.blocked_reason(provider):
                     provider_results[provider] = blocked
                     continue
+            if not request_attempted:
+                self._image_attempts = []   # diagnostics describe this song only
             if on_request is not None and not request_announced:
                 on_request()
                 request_announced = True
@@ -927,6 +930,23 @@ class OnlineArtworkLookup:
     async def _async_fetch_image(
         self, image_url: str, trusted_host: Callable[[str], bool]
     ) -> bytes | None:
+        """Download one image and note the outcome for diagnostics."""
+        note = {"image": urlsplit(image_url).path[-64:]}
+        self._image_attempts = (getattr(self, "_image_attempts", []) + [note])[-8:]
+        try:
+            data = await self._async_fetch_image_once(image_url, trusted_host, note)
+        except Exception as err:
+            note["result"] = f"error: {type(err).__name__}: {safe_error_text(err)[:80]}"
+            raise
+        if data is None:
+            note.setdefault("result", "skipped")
+        else:
+            note["result"] = "used"
+        return data
+
+    async def _async_fetch_image_once(
+        self, image_url: str, trusted_host: Callable[[str], bool], note: dict,
+    ) -> bytes | None:
         """Download a bounded image, validating each redirect before following it."""
         for redirect_count in range(6):
             parsed = urlsplit(image_url)
@@ -953,7 +973,10 @@ class OnlineArtworkLookup:
                         raise ValueError("Artwork lookup returned too many or invalid redirects")
                     image_url = urljoin(image_url, location)
                     continue
+                note["status"] = response.status
+                note["content_type"] = response.headers.get("Content-Type", "")
                 if response.status == 404:
+                    note["result"] = "not_found"
                     return None
                 response.raise_for_status()
                 final_host = (response.url.host or "").casefold()
@@ -962,8 +985,11 @@ class OnlineArtworkLookup:
                 if not response.headers.get("Content-Type", "").casefold().startswith("image/"):
                     raise ValueError("Artwork lookup did not return an image")
                 data = await read_bounded_image(response)
+            note["bytes"] = len(data)
             animated = await asyncio.to_thread(validate_image_animation, data)
+            note["animated"] = animated
             if self._animated_only and not animated:
+                note["result"] = "still_image"
                 return None
             return data
         return None

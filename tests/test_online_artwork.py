@@ -641,3 +641,24 @@ async def test_missing_cover_search_still_uses_the_listed_image():
     lookup = OnlineArtworkLookup(Session(handler))
     lookup.configure("lastfm_only", "key")
     assert await lookup.async_lookup("Musician", "Porter Robinson") == IMAGE_BYTES
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_list_tried_images_without_hosts_or_keys():
+    png_url = "https://lastfm.freetls.fastly.net/i/u/300x300/still.png"
+
+    def handler(url, params):
+        if params.get("method"):
+            return Response(track_payload(png_url))
+        if url.endswith(".gif"):
+            return Response(status=404, url=url)
+        return Response(image=IMAGE_BYTES, url=png_url)
+
+    lookup = OnlineArtworkLookup(Session(handler), animated_only=True)
+    lookup.configure("lastfm_only", "secret-key")
+    assert await lookup.async_lookup("Song", "Artist") is None
+    attempts = lookup.diagnostics()["image_attempts"]
+    assert [a["image"] for a in attempts] == ["/i/u/300x300/still.gif", "/i/u/300x300/still.png"]
+    assert attempts[0]["result"] == "not_found"
+    assert attempts[1]["result"] == "still_image" and attempts[1]["animated"] is False
+    assert "secret-key" not in str(attempts)

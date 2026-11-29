@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.7 — See which covers were tried
+
+- The status sensor's lookup details list the cover images each search tried, with what came back (type, size, animated or still). This shows why a song stays still without exposing keys.
+
 ## 0.16.6 — Animated Last.fm covers again
 
 - Last.fm now lists covers as still images. The animated search also tries the animated (.gif) version of each cover and keeps it only when it really moves. A refused guess counts as a miss, not a failed download.
