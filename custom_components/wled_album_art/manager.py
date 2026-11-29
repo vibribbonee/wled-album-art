@@ -2182,6 +2182,115 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
             self._artwork_source_key = None
         await self.async_update(force=True)
 
+    async def _async_prepare_update(self) -> list[str] | None:
+        """Finish restoring earlier sessions; return the players to look at, or None to stop."""
+        if self._end_plan_rollback_pending:
+            self._schedule_failure_retry()
+            return None
+        if self._end_plan_retry_pending:
+            if any((state := self.hass.states.get(entity_id)) is not None
+                   and state.state in {"playing", "buffering"} and self._is_music_activity(state)
+                   for entity_id in self._source_entity_ids()):
+                self._end_plan_retry_pending = False
+            else:
+                self._schedule_failure_retry()
+                return None
+        if self._recovery_pending:
+            # First resolve the previous session as far as possible. Failed
+            # device snapshots move to a durable per-device queue. Recovery
+            # failure caused by a device is non-blocking once the snapshot is
+            # safely queued; journal read/write errors remain blocking because
+            # proceeding without durable originals could corrupt user state.
+            if not await self._async_restore_saved_state():
+                # Device failures are moved to durable deferred queues by
+                # _async_restore_saved_state. False therefore means we could
+                # not safely read/persist the journal, so stop before changing
+                # any new output.
+                return None
+        await self._async_restore_deferred_state()
+        if self.matrix_enabled and not self.matrix_output_enabled:
+            failures, _waiting = await self._async_power_off_matrix_outputs(force=False)
+            if failures:
+                self._schedule_failure_retry()
+        if self.manual_override:
+            self._set_status("Manual override — automatic control paused")
+            return None
+        source_ids = self._source_entity_ids()
+        if not source_ids:
+            self._online_artwork_lookup.release_current_track()
+            self._set_status("No media-player sources configured")
+            return None
+        return source_ids
+
+    def _follow_playback_state(self, source_ids: list[str]) -> bool:
+        """Start, keep or schedule the end of a session; False when nothing more to do."""
+        source_states = [self.hass.states.get(entity_id) for entity_id in source_ids]
+        active_or_buffering = any(
+            state and state.state in ("playing", "buffering")
+            and self._is_music_activity(state)
+            for state in source_states
+        )
+        paused_present = any(
+            state and state.state == "paused"
+            and self._is_music_activity(state)
+            for state in source_states
+        )
+        if active_or_buffering:
+            self._cancel_session_end()
+        elif paused_present:
+            if self._session_active:
+                if self.pause_behavior == "hold":
+                    self._cancel_session_end()
+                    self._set_status("Playback paused — keeping current artwork")
+                else:
+                    # Some Cast players retain the album and report "paused"
+                    # after casting ends. The grace countdown lets a genuine
+                    # pause resume while still ending abandoned sessions.
+                    self._schedule_session_end("paused")
+                return False
+        elif self._session_active:
+            self._schedule_session_end("stopped")
+            return False
+        else:
+            self._online_artwork_lookup.release_current_track()
+        return True
+
+    def _leaving_no_art_scene(self, previous_key) -> tuple[bool, bool]:
+        """(restore brightness, restore power) when artwork replaces a fallback scene."""
+        if previous_key is None or previous_key[0] != "no_art":
+            return False, False
+        return (
+            self.no_art_brightness > 0,
+            previous_key[4] == "turn_off" or tuple(previous_key[5]) == (0, 0, 0),
+        )
+
+    def _describe_artwork(self, provider: str, state, match) -> str:
+        if provider == "player":
+            return "Artwork supplied by the music player"
+        if provider == "pinned":
+            return "Artwork you pinned to this track or album"
+        return artwork_match_description(
+            str(state.attributes.get("media_title") or ""), self._current_artist or "", match
+        )
+
+    @staticmethod
+    def _record_matrix_results(outputs, results) -> list[tuple[str, str]]:
+        """Store each matrix's outcome for diagnostics; return (entity, error) failures."""
+        failures = []
+        for output, result in zip(outputs, results):
+            if isinstance(result, Exception) or (isinstance(result, str) and result.startswith("error:")):
+                message = _safe_error_text(
+                    result if isinstance(result, Exception) else result.partition(":")[2].strip()
+                )
+                output.last_result = "error"
+                output.last_error = message
+                failures.append((output.entity_id, message))
+            elif result != "skipped":
+                output.last_result = result
+                if result in ("updated", "unchanged"):
+                    output.last_error = None
+        return failures
+
     async def async_update(self, force: bool = False) -> None:
         """Update one chosen music source to every configured matrix and theme light."""
         if self._stopping:
@@ -2189,72 +2298,11 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
         async with self._lock:
             if self._stopping:
                 return
-            if self._end_plan_rollback_pending:
-                self._schedule_failure_retry()
+            source_ids = await self._async_prepare_update()
+            if source_ids is None:
                 return
-            if self._end_plan_retry_pending:
-                if any((state := self.hass.states.get(entity_id)) is not None
-                       and state.state in {"playing", "buffering"} and self._is_music_activity(state)
-                       for entity_id in self._source_entity_ids()):
-                    self._end_plan_retry_pending = False
-                else:
-                    self._schedule_failure_retry()
-                    return
-            if self._recovery_pending:
-                # First resolve the previous session as far as possible. Failed
-                # device snapshots move to a durable per-device queue. Recovery
-                # failure caused by a device is non-blocking once the snapshot is
-                # safely queued; journal read/write errors remain blocking because
-                # proceeding without durable originals could corrupt user state.
-                if not await self._async_restore_saved_state():
-                    # Device failures are moved to durable deferred queues by
-                    # _async_restore_saved_state. False therefore means we could
-                    # not safely read/persist the journal, so stop before changing
-                    # any new output.
-                    return
-            await self._async_restore_deferred_state()
-            if self.matrix_enabled and not self.matrix_output_enabled:
-                failures, _waiting = await self._async_power_off_matrix_outputs(force=False)
-                if failures:
-                    self._schedule_failure_retry()
-            if self.manual_override:
-                self._set_status("Manual override — automatic control paused")
+            if not self._follow_playback_state(source_ids):
                 return
-            source_ids = self._source_entity_ids()
-            if not source_ids:
-                self._online_artwork_lookup.release_current_track()
-                self._set_status("No media-player sources configured")
-                return
-
-            source_states = [self.hass.states.get(entity_id) for entity_id in source_ids]
-            active_or_buffering = any(
-                state and state.state in ("playing", "buffering")
-                and self._is_music_activity(state)
-                for state in source_states
-            )
-            paused_present = any(
-                state and state.state == "paused"
-                and self._is_music_activity(state)
-                for state in source_states
-            )
-            if active_or_buffering:
-                self._cancel_session_end()
-            elif paused_present:
-                if self._session_active:
-                    if self.pause_behavior == "hold":
-                        self._cancel_session_end()
-                        self._set_status("Playback paused — keeping current artwork")
-                    else:
-                        # Some Cast players retain the album and report "paused"
-                        # after casting ends. The grace countdown lets a genuine
-                        # pause resume while still ending abandoned sessions.
-                        self._schedule_session_end("paused")
-                    return
-            elif self._session_active:
-                self._schedule_session_end("stopped")
-                return
-            else:
-                self._online_artwork_lookup.release_current_track()
 
             ready_outputs = (
                 self._ready_matrix_outputs()
@@ -2460,7 +2508,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 music_buffering = any(
                     state and state.state == "buffering"
                     and self._is_music_activity(state)
-                    for state in source_states
+                    for state in map(self.hass.states.get, source_ids)
                 )
                 if playing_without_art or music_buffering:
                     waiting_source = next((item for item in source_ids if (
@@ -2549,13 +2597,8 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                     "media_album_name": state.attributes.get("media_album_name"),
                     "artwork_provider": image_provider,
                     "artwork_match": image_match,
-                    "artwork_match_description": (
-                        artwork_match_description(
-                            str(state.attributes.get("media_title") or ""),
-                            self._current_artist or "", image_match,
-                        ) if image_provider not in {"player", "pinned"}
-                        else "Artwork you pinned to this track or album" if image_provider == "pinned"
-                        else "Artwork supplied by the music player"
+                    "artwork_match_description": self._describe_artwork(
+                        image_provider, state, image_match
                     ),
                     "is_animation_upgrade": image_is_animation_upgrade,
                     "is_fallback": False,
@@ -2604,15 +2647,8 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                     theme_ok = True
                     if key[0] == "track":
                         previous_key = self._last_key
-                        restore_fallback_brightness = bool(
-                            previous_key is not None
-                            and previous_key[0] == "no_art"
-                            and self.no_art_brightness > 0
-                        )
-                        restore_no_art_power = bool(
-                            previous_key is not None
-                            and previous_key[0] == "no_art"
-                            and (previous_key[4] == "turn_off" or tuple(previous_key[5]) == (0, 0, 0))
+                        restore_fallback_brightness, restore_no_art_power = (
+                            self._leaving_no_art_scene(previous_key)
                         )
                         theme_result = await self._async_update_theme_lights(
                             theme_palette, key,
@@ -2649,15 +2685,8 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                             and previous_key != key
                         ):
                             await self._async_fade_theme_lights_to_black()
-                        restore_fallback_brightness = bool(
-                            previous_key is not None
-                            and previous_key[0] == "no_art"
-                            and self.no_art_brightness > 0
-                        )
-                        restore_no_art_power = bool(
-                            previous_key is not None
-                            and previous_key[0] == "no_art"
-                            and (previous_key[4] == "turn_off" or tuple(previous_key[5]) == (0, 0, 0))
+                        restore_fallback_brightness, restore_no_art_power = (
+                            self._leaving_no_art_scene(previous_key)
                         )
                         return await self._async_update_theme_lights(
                             theme_palette, key,
@@ -2683,22 +2712,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                     _LOGGER.warning("Theme-light update failed: %s", theme_error)
                 updated = sum(result == "updated" for result in matrix_results)
                 unchanged = sum(result == "unchanged" for result in matrix_results)
-                failures = []
-                for output, result in zip(ready_outputs, matrix_results):
-                    if isinstance(result, Exception):
-                        message = _safe_error_text(result)
-                        output.last_result = "error"
-                        output.last_error = message
-                        failures.append((output.entity_id, message))
-                    elif isinstance(result, str) and result.startswith("error:"):
-                        message = _safe_error_text(result.partition(":")[2].strip())
-                        output.last_result = "error"
-                        output.last_error = message
-                        failures.append((output.entity_id, message))
-                    elif result != "skipped":
-                        output.last_result = result
-                        if result in ("updated", "unchanged"):
-                            output.last_error = None
+                failures = self._record_matrix_results(ready_outputs, matrix_results)
                 stale = any(result == "stale" for result in matrix_results)
                 self._last_key = key
                 self._last_success_at = datetime.now().astimezone().isoformat()
