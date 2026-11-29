@@ -141,6 +141,9 @@ from .transitions import choose_transition_style
 from .wled_client import WLEDClient
 
 _LOGGER = logging.getLogger(__name__)
+# How long a just-restored original light state stays authoritative for a
+# session that resumes before the bulb has reported its new state.
+RESTORED_SNAPSHOT_REUSE_SECONDS = 120
 
 # These options can be safely applied without a full integration reload.
 # Hardware selection, dimensions, and source lists still use Home Assistant's
@@ -368,6 +371,9 @@ class AlbumArtManager:
             CONF_DEVICE_WARMUP_DELAY, DEFAULT_DEVICE_WARMUP_DELAY
         ))))
         self._device_ready_after: dict[str, float] = {}
+        # entity_id -> (monotonic time, snapshot) of the original states just restored.
+        self._restored_theme_snapshots: dict[str, tuple[float, dict]] = {}
+        self._theme_power_on_expected_until: dict[str, float] = {}
         self._device_recovery_unsubs: dict[str, object] = {}
         # Don't hammer a reachable-but-failing device on every metadata event.
         # Availability/power-on warm-up clears this backoff for that device.
@@ -2212,6 +2218,27 @@ class AlbumArtManager:
         # state does not change again for a while.
         self._schedule_update()
 
+    def _expect_theme_power_on(self, entity_id: str) -> None:
+        """Remember that we are switching this room light on ourselves."""
+        self._theme_power_on_expected_until[entity_id] = time.monotonic() + 30
+
+    def _consume_expected_theme_power_on(self, entity_id, old_state, new_state) -> bool:
+        """True when an off→on change is the confirmation of our own command.
+
+        Without this, every light the session switches on is treated like a
+        device that just rebooted and is held back for the warm-up delay.
+        """
+        deadline = self._theme_power_on_expected_until.get(entity_id)
+        if deadline is None:
+            return False
+        if new_state is None or new_state.state in ("unknown", "unavailable"):
+            self._theme_power_on_expected_until.pop(entity_id, None)
+            return False
+        if old_state is None or old_state.state == "on" or new_state.state != "on":
+            return False
+        self._theme_power_on_expected_until.pop(entity_id, None)
+        return deadline >= time.monotonic()
+
     def _delay_device_recovery(self, entity_id: str) -> None:
         """Hold commands for a short warm-up after a device becomes available."""
         old_unsub = self._device_recovery_unsubs.pop(entity_id, None)
@@ -2238,6 +2265,7 @@ class AlbumArtManager:
         old_state = event.data.get("old_state")
         new_state = event.data.get("new_state")
         expected_matrix_power_on = self._note_matrix_state_change(entity_id, old_state, new_state)
+        expected_theme_power_on = self._consume_expected_theme_power_on(entity_id, old_state, new_state)
         source_changed = entity_id in self._source_entity_ids()
         if source_changed:
             if not source_change_affects_artwork(old_state, new_state):
@@ -2258,7 +2286,8 @@ class AlbumArtManager:
             and new_state is not None and new_state.state == "on"
         )
         if entity_id in device_entities and new_available and (
-            old_unavailable or (powered_on and not expected_matrix_power_on)
+            old_unavailable
+            or (powered_on and not expected_matrix_power_on and not expected_theme_power_on)
         ):
             # Availability / power-on can precede a device being ready to accept
             # commands. Apply a per-device grace period; other devices continue
@@ -3771,6 +3800,8 @@ class AlbumArtManager:
                     "last_result": "off_not_enabled", "last_error": None,
                 }
                 return entity_id, False, None
+            if service_name == "turn_on" and state.state != "on":
+                self._expect_theme_power_on(entity_id)
             try:
                 # A broken cloud/local light integration must not hang the session
                 # lock forever. Other selected lights are commanded concurrently.
@@ -3922,6 +3953,8 @@ class AlbumArtManager:
                 if key in snapshot:
                     service_data[key] = snapshot[key]
             domain_service = "turn_on"
+            if state.state != "on":
+                self._expect_theme_power_on(entity_id)
         else:
             domain_service = "turn_off"
         try:
@@ -3929,13 +3962,21 @@ class AlbumArtManager:
                 self.hass.services.async_call("light", domain_service, service_data, blocking=True),
                 timeout=15,
             )
-            return True
         except (HomeAssistantError, ValueError, TypeError, aiohttp.ClientError, asyncio.TimeoutError) as err:
             _LOGGER.warning("Could not restore theme light %s: %s", entity_id, _safe_error_text(err))
             return False
         except Exception:  # noqa: BLE001 - keep a failed light in the recovery journal
             _LOGGER.warning("Unexpected error restoring theme light %s", entity_id, exc_info=True)
             return False
+        # A bulb reports its new state a moment after the call returns. If
+        # playback resumes right away (typically after a restart mid-song), the
+        # next session must keep this original state rather than snapshotting
+        # the still-lit light it sees in Home Assistant.
+        self._restored_theme_snapshots[entity_id] = (
+            time.monotonic(),
+            {key: deepcopy(value) for key, value in snapshot.items() if not key.startswith("_")},
+        )
+        return True
 
     def _output_for_saved_target(self, entity_id: str, snapshot: dict) -> MatrixOutput:
         """Build a temporary client for restoring a previously selected matrix.
@@ -4255,8 +4296,15 @@ class AlbumArtManager:
 
         self._theme_snapshots = {}
         self._theme_lights_touched.clear()
+        restored = self._restored_theme_snapshots
+        self._restored_theme_snapshots = {}
+        now = time.monotonic()
         for entity_id in self.theme_light_entities:
             if entity_id in deferred_theme:
+                continue
+            recent = restored.get(entity_id)
+            if recent is not None and now - recent[0] <= RESTORED_SNAPSHOT_REUSE_SECONDS:
+                self._theme_snapshots[entity_id] = recent[1]
                 continue
             state = self.hass.states.get(entity_id)
             if state is not None and state.state not in ("unknown", "unavailable"):
