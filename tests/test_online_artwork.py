@@ -575,3 +575,69 @@ async def test_cached_lookup_keeps_a_miss_for_the_current_song():
     lookup.configure("lastfm_only", "test-api-key")
     assert await lookup.async_lookup("Unknown", "Nobody") is None
     assert lookup.cached_lookup("Unknown", "Nobody") == (True, None)
+
+
+def _animated_gif() -> bytes:
+    frames = [Image.new("RGB", (16, 16), color) for color in ("red", "green")]
+    out = BytesIO()
+    frames[0].save(out, format="GIF", save_all=True, append_images=frames[1:], duration=100, loop=0)
+    return out.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_animated_search_tries_the_gif_rendition_the_api_no_longer_lists():
+    png_url = "https://lastfm.freetls.fastly.net/i/u/300x300/abc123.png"
+    gif_url = "https://lastfm.freetls.fastly.net/i/u/300x300/abc123.gif"
+    animated = _animated_gif()
+
+    def handler(url, params):
+        if params.get("method"):
+            return Response(track_payload(png_url))
+        if url == gif_url:
+            response = Response(image=animated, url=gif_url)
+            response.headers["Content-Type"] = "image/gif"
+            return response
+        return Response(image=IMAGE_BYTES, url=png_url)
+
+    session = Session(handler)
+    lookup = OnlineArtworkLookup(session, animated_only=True)
+    lookup.configure("lastfm_only", "key")
+    assert await lookup.async_lookup("Super Shy", "NewJeans") == animated
+    fetched = [url for url, kwargs in session.calls if not kwargs.get("params")]
+    assert fetched[0] == gif_url
+
+
+@pytest.mark.asyncio
+async def test_refused_gif_guess_is_a_miss_not_a_download_failure():
+    png_url = "https://lastfm.freetls.fastly.net/i/u/300x300/still.png"
+
+    def handler(url, params):
+        if params.get("method"):
+            return Response(track_payload(png_url))
+        if url.endswith(".gif"):
+            return Response(status=403, url=url, image=b"x")
+        return Response(image=IMAGE_BYTES, url=png_url)
+
+    lookup = OnlineArtworkLookup(Session(handler), animated_only=True)
+    lookup.configure("lastfm_only", "key")
+    assert await lookup.async_lookup("Song", "Artist") is None
+    assert lookup.diagnostics()["provider_results"] == {"lastfm": "no_match"}
+
+
+def test_gif_variant_keeps_the_path_and_skips_gifs():
+    assert online_artwork.gif_variant("https://h/i/u/300x300/a.png") == "https://h/i/u/300x300/a.gif"
+    assert online_artwork.gif_variant("https://h/i/u/300x300/a.gif") is None
+    assert online_artwork.gif_variant("https://h/i/u/300x300/noext") is None
+
+
+@pytest.mark.asyncio
+async def test_missing_cover_search_still_uses_the_listed_image():
+    def handler(url, params):
+        if params.get("method"):
+            return Response(track_payload(IMAGE_URL))
+        assert not url.endswith(".gif")
+        return Response(image=IMAGE_BYTES)
+
+    lookup = OnlineArtworkLookup(Session(handler))
+    lookup.configure("lastfm_only", "key")
+    assert await lookup.async_lookup("Musician", "Porter Robinson") == IMAGE_BYTES

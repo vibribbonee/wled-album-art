@@ -95,6 +95,15 @@ _TRANSIENT_FAILURES = {
 }
 
 
+def gif_variant(image_url: str) -> str | None:
+    """Return the same Last.fm image path with a .gif extension, or None."""
+    parts = urlsplit(image_url)
+    stem, dot, ext = parts.path.rpartition(".")
+    if not dot or ext.casefold() == "gif" or "/" in ext:
+        return None
+    return urlunsplit(parts._replace(path=f"{stem}.gif"))
+
+
 def _normalize_metadata(value: str | None) -> str:
     """Use the same bounded metadata for requests and current-track identity."""
     return " ".join(str(value or "").split())[:200]
@@ -774,7 +783,9 @@ class OnlineArtworkLookup:
                         image = await self._async_fetch_image(image_url, self._is_trusted_lastfm_host)
                     except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, OSError):
                         # A stale album image should not prevent a valid track image.
-                        image_failed = True
+                        # A guessed .gif rendition that the CDN refuses is only a miss.
+                        if not (self._animated_only and image_url.casefold().endswith(".gif")):
+                            image_failed = True
                         continue
                     if image:
                         self._lastfm_matched_query = {
@@ -880,10 +891,17 @@ class OnlineArtworkLookup:
                 and parsed.scheme in {"http", "https"} and parsed.hostname
             ):
                 if self._is_trusted_lastfm_host(parsed.hostname):
-                    if image_url not in image_urls:
-                        image_urls.append(image_url)
-                        if len(image_urls) >= 6:
-                            break
+                    # The API lists still .png/.jpg renditions; an animated upload is
+                    # served from the same path as .gif. Only animated results count
+                    # during an animation search, so a still .gif is skipped there.
+                    candidates = (
+                        [gif_variant(image_url), image_url] if self._animated_only else [image_url]
+                    )
+                    for candidate in candidates:
+                        if candidate and candidate not in image_urls:
+                            image_urls.append(candidate)
+                    if len(image_urls) >= 8:
+                        break
                 else:
                     unsupported_host = True
         if unsupported_host and not image_urls:
