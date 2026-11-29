@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.5 — Follow the matrix to a new address
+## 0.16.6 — Follow the matrix to a new address
 
 - Re-read the WLED integration's address before each request. When the matrix gets a new IP and Home Assistant's WLED integration finds it, artwork keeps updating without reloading this integration.
 
