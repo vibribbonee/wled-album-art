@@ -10,6 +10,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
+from .settings import parse_settings
 from .selection import configured_matrix_entities, normalize_entity_list
 
 from .const import (
@@ -63,13 +64,11 @@ from .const import (
     CONF_WIDTH,
     DEFAULT_AUTO_DETECT_SIZE,
     DEFAULT_ANIMATED_ARTWORK,
-    DEFAULT_AUTO_POWER_MODE,
     DEFAULT_BLACK_PAUSE,
     DEFAULT_FADE_TO_BLACK,
     DEFAULT_FILENAME,
     DEFAULT_END_GRACE,
     DEFAULT_FADE_THEME_WITH_MATRIX,
-    DEFAULT_THEME_FADE_MODE,
     DEFAULT_PAUSE_BEHAVIOR,
     DEFAULT_MATRIX_TURN_ON,
     DEFAULT_HEIGHT,
@@ -88,18 +87,14 @@ from .const import (
     DEFAULT_THEME_TURN_ON,
     DEFAULT_PREVENT_DARK_COLORS,
     DEFAULT_BALANCE_THEME_SPECTRUM,
-    DEFAULT_THEME_COLOR_ADJUSTMENTS,
     DEFAULT_NO_ART_BEHAVIOR,
     DEFAULT_NO_ART_DURING_SESSION,
-    DEFAULT_NO_ART_COLOR,
-    DEFAULT_NO_ART_BRIGHTNESS,
     DEFAULT_ONLINE_ARTWORK_LOOKUP,
     DEFAULT_WIDTH,
     DOMAIN,
     AUTO_POWER_MODES,
     THEME_FADE_MODES,
     THEME_COLOR_ADJUSTMENT_MODES,
-    NO_ART_BEHAVIORS,
     artwork_provider_order,
     normalize_end_behavior,
 )
@@ -285,7 +280,11 @@ class WLEDAlbumArtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else vol.Required(CONF_SOURCE_ENTITY)
         )
         targets = _normalize_targets(current.get(CONF_TARGET_ENTITY, current.get(CONF_TARGET_ENTITIES)))[:1]
-        target_key = vol.Optional(CONF_TARGET_ENTITY, default=targets[0] if targets else None)
+        # A suggested value, not a default: an empty default (None) fails the
+        # entity selector, which made lights-only setups impossible to save.
+        target_key = vol.Optional(
+            CONF_TARGET_ENTITY, description={"suggested_value": targets[0] if targets else None}
+        )
         return vol.Schema({
             source_key: selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="media_player")
@@ -361,41 +360,24 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
         options[CONF_THEME_LIGHT_ENTITIES] = normalize_entity_list(
             options.get(CONF_THEME_LIGHT_ENTITIES)
         )
-        if options.get(CONF_TRANSITION_STYLE) in ("crossfade", "fade_black"):
-            options[CONF_TRANSITION_STYLE] = "fade"
+        # Store the same validated values the integration will run with, plus
+        # the older per-output switches that existing dashboards may still read.
+        settings = parse_settings(options, dict(self.config_entry.data))
+        options[CONF_TRANSITION_STYLE] = settings.transition_style
         if targets:
-            power_mode = options.get(CONF_AUTO_POWER_MODE, DEFAULT_AUTO_POWER_MODE)
-            options[CONF_MATRIX_TURN_ON] = power_mode in {"all", "matrix"}
-        theme_selected = bool(options.get(CONF_THEME_LIGHT_ENTITIES))
-        if theme_selected:
-            power_mode = options.get(CONF_AUTO_POWER_MODE, DEFAULT_AUTO_POWER_MODE)
-            options[CONF_THEME_TURN_ON] = power_mode in {"all", "theme"}
-        fade_mode = options.get(CONF_THEME_FADE_MODE, DEFAULT_THEME_FADE_MODE)
-        options[CONF_FADE_THEME_WITH_MATRIX] = fade_mode == "matrix_black"
-        adjustments = options.get(
-            CONF_THEME_COLOR_ADJUSTMENTS, DEFAULT_THEME_COLOR_ADJUSTMENTS
-        )
-        options[CONF_PREVENT_DARK_COLORS] = adjustments in {"avoid_dark", "both"}
-        options[CONF_BALANCE_THEME_SPECTRUM] = adjustments in {"balance", "both"}
+            options[CONF_MATRIX_TURN_ON] = settings.matrix_turn_on
+        if settings.theme_light_entities:
+            options[CONF_THEME_TURN_ON] = settings.theme_lights_turn_on
+        options[CONF_FADE_THEME_WITH_MATRIX] = settings.fade_theme_lights_with_matrix
+        options[CONF_PREVENT_DARK_COLORS] = settings.prevent_dark_theme_colors
+        options[CONF_BALANCE_THEME_SPECTRUM] = settings.balance_theme_spectrum
         room_end, matrix_end = normalize_end_behavior(options)
         options[CONF_ROOM_END_BEHAVIOR] = room_end
         options[CONF_MATRIX_END_BEHAVIOR] = matrix_end
         options[CONF_RESTORE_THEME_BRIGHTNESS] = room_end == "restore_color_brightness"
-        no_art_behavior = options.get(CONF_NO_ART_BEHAVIOR, DEFAULT_NO_ART_BEHAVIOR)
-        options[CONF_NO_ART_BEHAVIOR] = (
-            no_art_behavior if no_art_behavior in NO_ART_BEHAVIORS
-            else DEFAULT_NO_ART_BEHAVIOR
-        )
-        try:
-            color = [max(0, min(255, int(channel))) for channel in options.get(
-                CONF_NO_ART_COLOR, DEFAULT_NO_ART_COLOR
-            )]
-        except (TypeError, ValueError):
-            color = list(DEFAULT_NO_ART_COLOR)
-        options[CONF_NO_ART_COLOR] = color if len(color) == 3 else list(DEFAULT_NO_ART_COLOR)
-        options[CONF_NO_ART_BRIGHTNESS] = max(0, min(100, int(options.get(
-            CONF_NO_ART_BRIGHTNESS, DEFAULT_NO_ART_BRIGHTNESS
-        ))))
+        options[CONF_NO_ART_BEHAVIOR] = settings.no_art_behavior
+        options[CONF_NO_ART_COLOR] = list(settings.no_art_color)
+        options[CONF_NO_ART_BRIGHTNESS] = settings.no_art_brightness
         if any(field in options for field in _ARTWORK_PROVIDER_FIELDS):
             options[CONF_ARTWORK_PROVIDERS] = [
                 options.get(field, "disabled") for field in _ARTWORK_PROVIDER_FIELDS
@@ -482,7 +464,9 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
             ),
         })
         outputs = vol.Schema({
-            vol.Optional(CONF_TARGET_ENTITY, default=defaults[CONF_TARGET_ENTITY]): selector.EntitySelector(
+            vol.Optional(
+                CONF_TARGET_ENTITY, description={"suggested_value": defaults[CONF_TARGET_ENTITY]}
+            ): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="light", integration="wled")
             ),
             vol.Optional(CONF_THEME_LIGHT_ENTITIES, default=defaults[CONF_THEME_LIGHT_ENTITIES]): selector.EntitySelector(
