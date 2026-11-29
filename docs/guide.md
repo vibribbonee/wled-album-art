@@ -58,7 +58,7 @@ data:
   url: https://example.com/covers/get-up.gif
 ```
 
-The pin applies to that album on every player and every Music Artwork Lighting entry, ahead of the player's cover and online searches, and it is kept across restarts. Add `scope: track` to pin one song instead; a track pin wins over an album pin. Give `artist` and `album` (or `title`) to pin something that is not playing. The URL can be any http(s) image or GIF, or a file you put in `/config/www` and refer to as `/local/...`. The image is loaded once when you pin it, so a broken link is refused right away. If it later becomes unreachable, the player's own cover is used.
+The pin applies to that album on every player and every Music Artwork Lighting entry, ahead of the player's cover and online searches, and it is kept across restarts. Add `scope: track` to pin one song instead; a track pin wins over an album pin. Album pins only match players that report the album name; if yours does not (some Cast and Music Assistant players leave it empty), pin the track. Give `artist` and `album` (or `title`) to pin something that is not playing. The URL can be any http(s) image or GIF, or a file you put in `/config/www` and refer to as `/local/...`. The image is loaded once when you pin it, so a broken link is refused right away. If it later becomes unreachable, the player's own cover is used.
 
 `wled_album_art.unpin_artwork` takes the same fields and goes back to the player's cover. `wled_album_art.list_pinned_artwork` returns every pin. The Artwork entities report `artwork_provider: pinned` while a pin is shown.
 
