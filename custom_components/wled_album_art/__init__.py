@@ -10,6 +10,7 @@ from homeassistant.helpers import config_validation as cv
 from .const import CONF_SOURCE_ENTITY, CONF_TARGET_ENTITIES, CONF_TARGET_ENTITY, DOMAIN
 from .manager import AlbumArtManager
 from .selection import normalize_entity_list
+from .services import async_register_services
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -18,7 +19,8 @@ PLATFORMS = ["button", "image", "light", "sensor", "switch", "select", "number"]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up integration (configuration is managed through config entries)."""
+    """Register services; everything else is configured through config entries."""
+    async_register_services(hass)
     return True
 
 

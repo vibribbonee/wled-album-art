@@ -75,6 +75,7 @@ from .const import (
     TRANSITION_BLEND_STYLES,
 )
 from .artwork_fetcher import ArtworkFetcher
+from .artwork_pins import ArtworkPins, async_get_pins
 from .matrix_control import MatrixOutput
 from .online_artwork import OnlineArtworkLookup
 from .music_metadata import artwork_match_description
@@ -165,6 +166,7 @@ class AlbumArtManager:
         self._missing_cover_request: tuple | None = None
         self._missing_cover_failed_request: tuple | None = None
         self._player_artwork: PlayerArtwork | None = None
+        self._artwork_pins: ArtworkPins | None = None
         self._artwork_provider_revision = 0
         self.legacy_source_entity = entry.data.get(CONF_SOURCE_ENTITY)
 
@@ -1202,13 +1204,15 @@ class AlbumArtManager:
             for attribute in ("source", "soundtouchplus_source")
         )
 
-    @staticmethod
-    def _artwork_urls(state) -> tuple[str, ...]:
-        """Return distinct artwork URLs in preferred order."""
+    def _artwork_urls(self, state) -> tuple[str, ...]:
+        """Return distinct artwork URLs in preferred order, a pinned image first."""
         if state is None:
             return ()
         attributes = state.attributes
         image_urls = []
+        pinned = self._pinned_artwork_url(state)
+        if pinned:
+            image_urls.append(pinned)
         for key in ("entity_picture_local", "entity_picture", "media_image_url"):
             image_url = attributes.get(key)
             if isinstance(image_url, str) and image_url.strip():
@@ -1217,16 +1221,24 @@ class AlbumArtManager:
                     image_urls.append(image_url)
         return tuple(image_urls)
 
-    @staticmethod
-    def _artwork_url(state) -> str | None:
-        """Return the preferred artwork URL exposed by a media player."""
-        image_urls = AlbumArtManager._artwork_urls(state)
+    def _artwork_url(self, state) -> str | None:
+        """Return the preferred artwork URL for a media player."""
+        image_urls = self._artwork_urls(state)
         return image_urls[0] if image_urls else None
 
-    @staticmethod
-    def _has_artwork(state) -> bool:
-        """Return whether a media player currently exposes a usable artwork URL."""
-        return bool(AlbumArtManager._artwork_url(state))
+    def _has_artwork(self, state) -> bool:
+        """Return whether a media player has a usable artwork URL (or a pin)."""
+        return bool(self._artwork_url(state))
+
+    def _pinned_artwork_url(self, state) -> str | None:
+        if self._artwork_pins is None or state is None or self._is_video_media(state):
+            return None
+        return self._artwork_pins.url_for(state.attributes)
+
+    @callback
+    def _artwork_pins_changed(self) -> None:
+        """A pin changes the artwork URLs, and with them the track key."""
+        self._schedule_update(immediate=True)
 
     @staticmethod
     def _is_video_media(state) -> bool:
@@ -1794,6 +1806,8 @@ class AlbumArtManager:
 
     async def async_start(self) -> None:
         """Load recovery records, attempt safe restoration, and subscribe to changes."""
+        self._artwork_pins = await async_get_pins(self.hass)
+        self._unsubscribers.append(self._artwork_pins.add_listener(self._artwork_pins_changed))
         try:
             stored = await self._session_store.async_load()
         except Exception as err:  # noqa: BLE001 - a damaged journal must not prevent loading
@@ -2674,6 +2688,9 @@ class AlbumArtManager:
                 else:
                     try:
                         image_bytes = await self._artwork_fetcher.async_fetch_candidates(selected_urls)
+                        pinned = self._pinned_artwork_url(state)
+                        if pinned and self._artwork_fetcher.last_fetched_url == pinned:
+                            image_provider = "pinned"
                     except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, OSError):
                         # A player may expose a stale proxy URL rather than a valid
                         # image. A metadata lookup is still useful for audio-only

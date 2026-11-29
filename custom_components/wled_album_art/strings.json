@@ -381,5 +381,67 @@
         "name": "Fallback color"
       }
     }
+  },
+  "services": {
+    "pin_artwork": {
+      "name": "Pin artwork",
+      "description": "Use this image for an album or track on every player, ahead of the player's cover and online searches. Use it for an animated cover a cover service does not return. The player's cover is still used if the image cannot be loaded.",
+      "fields": {
+        "url": {
+          "name": "Image URL",
+          "description": "An http(s) image or GIF, or a Home Assistant path such as /local/covers/get-up.gif."
+        },
+        "scope": {
+          "name": "Pin to",
+          "description": "The whole album, or only this track. A track pin wins over an album pin."
+        },
+        "artist": {
+          "name": "Artist",
+          "description": "Leave empty to use what is playing now."
+        },
+        "album": {
+          "name": "Album",
+          "description": "Leave empty to use what is playing now."
+        },
+        "title": {
+          "name": "Track title",
+          "description": "For scope track. Leave empty to use what is playing now."
+        }
+      }
+    },
+    "unpin_artwork": {
+      "name": "Unpin artwork",
+      "description": "Go back to the player's own cover for an album or track.",
+      "fields": {
+        "scope": {
+          "name": "Pin to",
+          "description": "The whole album, or only this track. A track pin wins over an album pin."
+        },
+        "artist": {
+          "name": "Artist",
+          "description": "Leave empty to use what is playing now."
+        },
+        "album": {
+          "name": "Album",
+          "description": "Leave empty to use what is playing now."
+        },
+        "title": {
+          "name": "Track title",
+          "description": "For scope track. Leave empty to use what is playing now."
+        }
+      }
+    },
+    "list_pinned_artwork": {
+      "name": "List pinned artwork",
+      "description": "Return every pinned image."
+    }
+  },
+  "selector": {
+    "scope": {
+      "options": {
+        "album": "Album",
+        "track": "Track"
+      }
+    }
   }
 }

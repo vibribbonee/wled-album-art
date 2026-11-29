@@ -1,0 +1,41 @@
+pin_artwork:
+  fields:
+    url:
+      required: true
+      example: "https://example.com/covers/get-up.gif"
+      selector:
+        text:
+          type: url
+    scope:
+      default: album
+      selector:
+        select:
+          options: [album, track]
+          translation_key: scope
+    artist:
+      selector:
+        text:
+    album:
+      selector:
+        text:
+    title:
+      selector:
+        text:
+unpin_artwork:
+  fields:
+    scope:
+      default: album
+      selector:
+        select:
+          options: [album, track]
+          translation_key: scope
+    artist:
+      selector:
+        text:
+    album:
+      selector:
+        text:
+    title:
+      selector:
+        text:
+list_pinned_artwork:

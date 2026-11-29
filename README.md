@@ -10,7 +10,7 @@ Show the current album cover on a WLED matrix and color the room to match the mu
 
 - **Album covers on a WLED matrix.** Show static or animated artwork and choose how it fits and transitions.
 - **Room lights that match the music.** Use colors from the current cover, with or without a matrix.
-- **Cover lookup.** Use the player’s artwork or search online for missing covers and animated alternatives.
+- **Cover lookup.** Use the player’s artwork, search online for missing covers and animated alternatives, or pin your own image to an album or track.
 - **Dashboard artwork.** Add the current cover and its palette to a Home Assistant dashboard without any lights.
 - **Playback controls.** Prioritize players, set what happens when music stops, and configure each matrix independently.
 

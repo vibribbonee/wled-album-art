@@ -26,6 +26,8 @@ class ArtworkFetcher:
         self._session = session
         self._cache: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
         self._cache_bytes = 0
+        # The candidate that produced the last successful fetch.
+        self.last_fetched_url: str | None = None
 
     def clear_cache(self) -> None:
         """Let an explicit refresh re-download artwork at an unchanged URL."""
@@ -71,10 +73,13 @@ class ArtworkFetcher:
         last_error: Exception | None = None
         for image_url in image_urls:
             try:
-                return await self.async_fetch(image_url)
+                data = await self.async_fetch(image_url)
             except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, OSError) as err:
                 last_error = err
                 _LOGGER.debug("Artwork URL candidate failed: %s", safe_error_text(err))
+                continue
+            self.last_fetched_url = image_url
+            return data
         if last_error is not None:
             raise last_error
         raise ValueError("Media player did not provide an artwork URL")

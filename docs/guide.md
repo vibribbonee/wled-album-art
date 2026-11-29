@@ -48,6 +48,20 @@ Live recording details are searched first. If that edition has no cover, a final
 
 All native and online image candidates are decoded before they are accepted or cached. An empty response, HTML error page, corrupt image, or oversized download falls through to the next URL/service. Downloads are bounded while streaming, including when Content-Length is absent; GIF validation bounds frame count and total decoded pixels. Animated GIFs are preserved when a service actually returns one. More services improve cover availability, but cannot guarantee that a catalog supplies an animated cover. A static result is useful for a missing cover, but cannot replace a valid player cover during an animation lookup.
 
+### Pin your own artwork
+
+Cover services return only an album's main image. Last.fm, for example, can host an animated upload for an album that its API never returns. To use a specific image, pin it while the album is playing:
+
+```yaml
+action: wled_album_art.pin_artwork
+data:
+  url: https://example.com/covers/get-up.gif
+```
+
+The pin applies to that album on every player and every Music Artwork Lighting entry, ahead of the player's cover and online searches, and it is kept across restarts. Add `scope: track` to pin one song instead; a track pin wins over an album pin. Give `artist` and `album` (or `title`) to pin something that is not playing. The URL can be any http(s) image or GIF, or a file you put in `/config/www` and refer to as `/local/...`. The image is loaded once when you pin it, so a broken link is refused right away. If it later becomes unreachable, the player's own cover is used.
+
+`wled_album_art.unpin_artwork` takes the same fields and goes back to the player's cover. `wled_album_art.list_pinned_artwork` returns every pin. The Artwork entities report `artwork_provider: pinned` while a pin is shown.
+
 ### Artwork and colors in dashboards
 
 The integration device provides **Artwork**, **Artwork colors**, and **Animated artwork**. Their entity IDs depend on the device name and any renames; replace the example IDs below with those shown on your device. No WLED matrix or room lights are required to use them. **Automatic control** must be enabled for new covers to be processed.
@@ -177,8 +191,9 @@ Theme color modes include Artwork palette, Dominant + contrast, Dominant color, 
 - **A brief glitch appears before a matrix fade or image change:** this is not an intended transition effect. The integration fades through black by changing the WLED segment from the Image effect to Solid, then back to Image; some firmware/effect combinations can briefly glitch while the Image effect is restarted. For a cleaner change, turn off **Fade to black before showing each new cover** and use a direct native **Fade / crossfade** transition. WLED exposes transition time in its [JSON API](https://kno.wled.ge/interfaces/json-api/) and treats effect changes as their own transition kind in the [firmware](https://github.com/wled/WLED/blob/main/wled00/FX.h), so seamless results can still depend on the active effect and build. Reduce duration or try another transition if needed.
 - **The matrix dimensions are wrong:** disable auto-detection and set the correct manual width and height; check the 2D matrix configuration in WLED.
 - **Theme lights do not change:** ensure theme lights are selected and support an RGB-type color mode. Set **Automatic power** to never power on if you only want already-on lights recolored.
+- **Room lights stay on after playback ends:** check **Room lights when playback ends** and `deferred_theme_light_restores` in Status. A light that was offline at the end is switched back as soon as it returns.
 - **The matrix is not restored:** choose **Matrix when playback ends → Restore previous matrix state**, and confirm the selected WLED matrix is available and the integration is allowed to control it.
 - **A lower-priority player has art but nothing changes:** the preferred eligible player owns the scene. Check its metadata and cover-service results in Current source and Status, or change player order in Configure.
 - **Cover service failed temporarily:** one automatic retry follows its cooldown. Genuine misses remain cached for the song; use **Refresh artwork** to try again manually. Active service cooldowns still apply.
 - **The player keeps an old image at the same URL:** **Refresh artwork** clears native image and online lookup caches before requesting the cover again.
-- **A player cover stays static:** enable both **Animated artwork** and **Search online for cover art**, select cover services, and check `animation_artwork_lookup` in diagnostics. A service must return an actual animation; a static cover or a single-frame GIF leaves the original image in use. Last.fm needs an API key, but not its shared secret.
+- **A player cover stays static:** if you know an animated version exists, [pin it](#pin-your-own-artwork). Otherwise enable both **Animated artwork** and **Search online for cover art**, select cover services, and check `animation_artwork_lookup` in diagnostics. A service must return an actual animation; a static cover or a single-frame GIF leaves the original image in use. Last.fm needs an API key, but not its shared secret.
