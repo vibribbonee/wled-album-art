@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.2 — Key problems under Repairs
+
+- A Last.fm or TheAudioDB key that the service rejects now shows up under **Settings → Repairs**, naming the service and what to check. It clears itself once the key is accepted. Before, it only appeared deep in diagnostics while that service was silently skipped.
+- Internal: room-light and matrix handling moved out of the playback coordinator into their own modules (manager.py is about a quarter smaller), and a full matrix session is now tested end to end against a simulated WLED device.
+
 ## 0.17.1 — Lighter on the database, tidier options
 
 - Diagnostic sensors (Status, Current source, Device health) no longer write their attributes to the recorder. Status alone rewrote about 80 attributes on every change and every second of the end-of-session countdown. Artwork palettes and match details are not recorded either. States, such as the track and primary colour, still have history.
