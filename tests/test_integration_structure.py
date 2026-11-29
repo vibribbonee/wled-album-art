@@ -16,7 +16,7 @@ def coordinator_source() -> str:
     """The session coordinator's code, wherever its pieces live."""
     return "\n".join(
         (COMPONENT_DIR / name).read_text()
-        for name in ("manager.py", "room_lights.py", "settings.py", "artwork_pins.py")
+        for name in ("manager.py", "room_lights.py", "matrix_display.py", "settings.py", "artwork_pins.py")
     )
 
 def test_async_setup_invokes_a_defined_manager_start_method() -> None:
