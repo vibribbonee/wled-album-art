@@ -4,7 +4,7 @@
 
 - Diagnostic sensors (Status, Current source, Device health) no longer write their attributes to the recorder. Status alone rewrote about 80 attributes on every change and every second of the end-of-session countdown. Artwork palettes and match details are not recorded either. States, such as the track and primary colour, still have history.
 - Now playing no longer runs a callback for every state change in Home Assistant, only for the artwork image's.
-- Configure: the Artwork, Missing cover art and Matrix display sections start collapsed, so the page opens on the settings you change most.
+- Configure: the Artwork, When cover art is missing and Matrix display sections start collapsed, so the page opens on the settings you change most.
 - Pinned covers are described as pinned instead of "found by an artwork service". The guide explains when to pin a track instead of an album (some players report no album name).
 - Diagnostics list pinned albums and tracks, without their image URLs.
 - Internal cleanup: player scanning and artwork loading are separate steps of the update loop, entities share their device details, unused compatibility values are gone, and player priority, fallback, ignored inputs, video sources and pausing are tested end to end.
