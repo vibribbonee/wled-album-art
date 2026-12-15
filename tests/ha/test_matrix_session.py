@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from custom_components.wled_album_art.const import DOMAIN
 
 SOURCE = "media_player.speaker"
-WLED = "http://192.168.0.50"
+WLED = "http://192.0.2.50"
 COVER = "http://covers.test/cover.png"
 
 
@@ -47,7 +47,7 @@ async def _settle(hass, seconds=2):
 
 async def test_matrix_shows_the_cover_and_goes_back_off(hass, aioclient_mock):
     _fake_wled(aioclient_mock)
-    wled_entry = MockConfigEntry(domain="wled", data={"host": "192.168.0.50"})
+    wled_entry = MockConfigEntry(domain="wled", data={"host": "192.0.2.50"})
     wled_entry.add_to_hass(hass)
     matrix = er.async_get(hass).async_get_or_create(
         "light", "wled", "matrix-1", config_entry=wled_entry, suggested_object_id="matrix").entity_id
