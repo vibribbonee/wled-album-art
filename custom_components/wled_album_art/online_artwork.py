@@ -16,6 +16,7 @@ from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 
 import aiohttp
 
+from .apple_artwork import AppleArtworkLookup
 from .catalog_artwork import CatalogArtworkLookup, CatalogLookupError
 from .const import (
     USER_AGENT,
@@ -34,6 +35,7 @@ _LOOKUP_CACHE_TTL = 24 * 60 * 60
 _LOOKUP_FAILURE_TTL = 5 * 60
 _MAX_CACHE_ENTRIES = 128
 _PROVIDER_TIMEOUT_SECONDS = 20
+_APPLE_TIMEOUT_SECONDS = 60  # a page, a video and decoding it
 _MB_REQUEST_INTERVAL = 1.0
 _MB_LOCK = asyncio.Lock()
 _LAST_MB_REQUEST = 0.0
@@ -47,6 +49,7 @@ _PROVIDER_NAMES = {
     "lastfm": "Last.fm",
     "deezer": "Deezer",
     "theaudiodb": "TheAudioDB",
+    "apple": "Apple Music",
 }
 _CATALOG_FAILURE_MESSAGES = {
     "invalid_api_key": "rejected the API key; check its key in Configure",
@@ -59,6 +62,7 @@ _CATALOG_FAILURE_MESSAGES = {
     "request_failed": "request failed; see online artwork diagnostics",
     "image_download_failed": "found a cover but its image could not be downloaded",
     "unsupported_image_host": "returned an unrecognized image host",
+    "ffmpeg_missing": "animated covers need ffmpeg, which is not installed",
 }
 _LUCENE_SPECIAL = re.compile(r'([+\-!(){}\[\]^"~*?:\\/])')
 _MBID = re.compile(
@@ -68,12 +72,13 @@ _MBID = re.compile(
 _LASTFM_ENDPOINT = "https://ws.audioscrobbler.com/2.0/"
 _LASTFM_PLACEHOLDER = "2a96cbd8b46e442fc41c2b86b821562f"
 _LASTFM_ERROR_REASONS = {
-    10: "invalid_api_key", 26: "suspended_api_key", 29: "rate_limited",
+    10: "invalid_api_key", 26: "suspended_api_key", 33: "pro_required", 29: "rate_limited",
     11: "service_unavailable", 16: "service_unavailable",
 }
 _LASTFM_ERROR_MESSAGES = {
     "invalid_api_key": "Last.fm rejected the API key; use the API key, not the shared secret",
     "suspended_api_key": "Last.fm has suspended this API key",
+    "pro_required": "Last.fm now needs a key from a paid Pro account",
     "rate_limited": "Last.fm rate limit reached; retry later",
     "service_unavailable": "Last.fm is temporarily unavailable",
     "api_error": "Last.fm returned an API error",
@@ -168,6 +173,7 @@ class OnlineArtworkLookup:
         self._catalog = CatalogArtworkLookup(
             session, self._async_fetch_image, none_is_miss=self._animated_only,
         )
+        self._apple = AppleArtworkLookup(session, self._catalog)
 
     def configure(
         self, provider_priority: str, lastfm_api_key: str,
@@ -186,6 +192,8 @@ class OnlineArtworkLookup:
             {CONF_ARTWORK_PROVIDERS: providers}
             if providers is not None else {CONF_ARTWORK_PROVIDER_PRIORITY: priority}
         )
+        if not self._animated_only:
+            order = tuple(provider for provider in order if provider != "apple")  # it only has videos
         if (order, api_key, audiodb_key) != (
             self._providers, self._lastfm_api_key, self._theaudiodb_api_key
         ):
@@ -200,7 +208,7 @@ class OnlineArtworkLookup:
         if retry_authentication:
             self._catalog.clear_authentication_backoff()
         if retry_authentication and (backoff := self._lastfm_backoff()) is not None:
-            if backoff[0] in {"invalid_api_key", "suspended_api_key"}:
+            if backoff[0] in {"invalid_api_key", "suspended_api_key", "pro_required"}:
                 fingerprint = hashlib.sha256(self._lastfm_api_key.encode()).hexdigest()
                 _LASTFM_BACKOFF.pop(fingerprint, None)
         self._cache.clear()
@@ -416,7 +424,7 @@ class OnlineArtworkLookup:
             if provider == "lastfm" and (backoff := self._lastfm_backoff()) is not None:
                 provider_results[provider] = backoff[0]
                 continue
-            if provider in {"deezer", "theaudiodb"}:
+            if provider in {"deezer", "theaudiodb", "apple"}:
                 if blocked := self._catalog.blocked_reason(provider):
                     provider_results[provider] = blocked
                     continue
@@ -427,12 +435,16 @@ class OnlineArtworkLookup:
                 request_announced = True
             request_attempted = True
             try:
-                async with asyncio.timeout(_PROVIDER_TIMEOUT_SECONDS):
+                async with asyncio.timeout(
+                    _APPLE_TIMEOUT_SECONDS if provider == "apple" else _PROVIDER_TIMEOUT_SECONDS
+                ):
                     attempted_release_queries: set[tuple[str, str, bool]] = set()
                     for query_title, query_artist, query_album in lookup_metadata_variants(title, artist, album):
                         if provider == "lastfm":
                             self._lastfm_matched_query = None
                             image = await self._async_lastfm_cover(query_title, query_artist, query_album)
+                        elif provider == "apple":
+                            image = await self._apple.async_cover(query_title, query_artist, query_album)
                         elif provider in {"deezer", "theaudiodb"}:
                             image = await self._catalog.async_cover(provider, query_title, query_artist, query_album)
                         else:
@@ -477,7 +489,7 @@ class OnlineArtworkLookup:
                 provider_results[provider] = "timeout"
                 if provider == "lastfm":
                     self._remember_lastfm_failure(ArtworkLookupError("timeout", 60))
-                elif provider in {"deezer", "theaudiodb"}:
+                elif provider in {"deezer", "theaudiodb", "apple"}:
                     self._catalog.remember_timeout(provider)
                 continue
             except aiohttp.ClientConnectorCertificateError:
@@ -551,7 +563,7 @@ class OnlineArtworkLookup:
         """Stop invalid keys and rate/service failures from querying on every song."""
         if error.backoff_applied:
             return
-        if error.reason in {"invalid_api_key", "suspended_api_key"}:
+        if error.reason in {"invalid_api_key", "suspended_api_key", "pro_required"}:
             retry_at = float("inf")
         elif error.reason in {"rate_limited", "service_unavailable", "timeout"}:
             seconds = error.retry_after or 60.0

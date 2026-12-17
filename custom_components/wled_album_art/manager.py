@@ -98,7 +98,7 @@ _LOGGER = logging.getLogger(__name__)
 # How long a just-restored original light state stays authoritative for a
 # session that resumes before the bulb has reported its new state.
 RESTORED_SNAPSHOT_REUSE_SECONDS = 120
-REJECTED_KEY_REASONS = {"invalid_api_key", "suspended_api_key"}
+REJECTED_KEY_REASONS = {"invalid_api_key", "suspended_api_key", "pro_required"}
 
 # These options can be safely applied without a full integration reload.
 # Hardware selection, dimensions, and source lists still use Home Assistant's

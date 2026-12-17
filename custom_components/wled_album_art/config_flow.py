@@ -207,12 +207,13 @@ _NO_ART_DURING_SESSION_OPTIONS = [
     {"value": "fallback_color", "label": "Use fallback color on room lights; keep matrix off"},
     {"value": "turn_off", "label": "Turn selected outputs off"},
 ]
-_ARTWORK_PROVIDER_FIELDS = tuple(f"artwork_provider_{index}" for index in range(1, 5))
+_ARTWORK_PROVIDER_FIELDS = tuple(f"artwork_provider_{index}" for index in range(1, 6))
 _ARTWORK_PROVIDER_OPTIONS = [
     {"value": "disabled", "label": "Disabled"},
     {"value": "musicbrainz", "label": "MusicBrainz / Cover Art Archive (no key)"},
     {"value": "deezer", "label": "Deezer (no key)"},
-    {"value": "lastfm", "label": "Last.fm (API key required)"},
+    {"value": "apple", "label": "Apple Music (animated covers only, no key)"},
+    {"value": "lastfm", "label": "Last.fm (key from a paid Pro account)"},
     {"value": "theaudiodb", "label": "TheAudioDB (shared free key or personal key)"},
 ]
 

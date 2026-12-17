@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0 — Animated covers from Apple Music
+
+- New cover service **Apple Music**, for animated covers, without a key or account. It cuts a short loop out of the album's video. Not every album has one; the player cover then stays. New installations use it. If you saved your cover services before, choose it under **Configure → Artwork**. Artist and album are sent to Apple.
+- There is now room for five cover services.
+- Last.fm only accepts keys from paid Pro accounts since December 2026. That is now explained in Status and under Repairs, and such a key is not tried again for every song.
+
 ## 0.17.4 — Album pins match catalog album names
 
 - An album pin now also matches when the catalog decorates the album title. Deezer lists *Get Up* as "NewJeans 2nd EP 'Get Up'", so a pin for "Get Up" never matched on players without album names. The pinned name now matches as whole words inside the catalog title, for the same artist only.

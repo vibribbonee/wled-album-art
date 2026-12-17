@@ -117,6 +117,7 @@
           "artwork_provider_2": "Second cover service",
           "artwork_provider_3": "Third cover service",
           "artwork_provider_4": "Fourth cover service",
+          "artwork_provider_5": "Fifth cover service",
           "theaudiodb_api_key": "TheAudioDB personal API key (optional)",
           "room_end_behavior": "Room lights when playback ends",
           "matrix_end_behavior": "Matrix when playback ends"
@@ -144,12 +145,13 @@
           "no_art_behavior": "Used before any cover art has appeared in the current session. Wait leaves lights unchanged until music metadata or cover art is available. Choose a fallback scene only if you want supported audio-only sources to affect the room.",
           "no_art_during_session_behavior": "Used only after cover art appeared in the current session. Keep the last scene through brief metadata gaps, use the configured fallback color on room lights with the matrix off, or turn selected outputs off.",
           "online_artwork_lookup": "Search selected services for missing music covers. When Animated artwork is also enabled, show a usable static player cover first, then look for an animated alternative in the background. Keep the original unless a real animation is found. Both searches send title, artist, and album to selected services, even when a static cover is already available. Results are reused for the song; Refresh artwork retries, subject to service cooldowns. Turn off to stop both searches. Video/TV-only sources are not searched.",
-          "lastfm_api_key": "Optional. Enter the API key from your Last.fm API account. The shared secret is not used for cover lookups. Last.fm is queried only when selected above. Status shows key and connection errors; its online_artwork_lookup attributes give each service result. The key is stored in integration options and sent to Last.fm for lookups.",
+          "lastfm_api_key": "Optional. Since December 2026, Last.fm only accepts keys from accounts with paid Last.fm Pro. Enter the API key from your Last.fm API account. The shared secret is not used for cover lookups. Last.fm is queried only when selected above. Status shows key and connection errors; its online_artwork_lookup attributes give each service result. The key is stored in integration options and sent to Last.fm for lookups.",
           "ignored_inputs": "Optional. Enter exact source values shown in the media player attributes to skip those inputs. Separate values with commas or new lines. Matching ignores capitalization and punctuation. Example: Product (TV), Product (HDMI1). Leave blank to allow all inputs.",
-          "artwork_provider_1": "Try selected services from first to fourth until a missing cover is found. For an animated alternative to a player cover, continue past static results. Choose Disabled to skip a position; repeated services are used once. Disable all four to make no online requests. MusicBrainz / Cover Art Archive and Deezer need no key. Last.fm is skipped without an API key. TheAudioDB can use its limited shared free key.",
+          "artwork_provider_1": "Try selected services from first to fifth until a missing cover is found. For an animated alternative to a player cover, continue past static results. Choose Disabled to skip a position; repeated services are used once. Disable all five to make no online requests. MusicBrainz / Cover Art Archive and Deezer need no key. Apple Music only has animated covers, so it is only used for those; artist and album are sent to Apple. Last.fm is skipped without an API key. TheAudioDB can use its limited shared free key.",
           "artwork_provider_2": "Try this service if earlier services have no matching cover or are unavailable. Disabled skips this position.",
           "artwork_provider_3": "Try this service if earlier services have no matching cover or are unavailable. Disabled skips this position.",
           "artwork_provider_4": "Try this service if earlier services have no matching cover or are unavailable. Disabled skips this position.",
+          "artwork_provider_5": "Try this service if earlier services have no matching cover or are unavailable. Disabled skips this position.",
           "theaudiodb_api_key": "Leave blank to use TheAudioDB’s shared free key (123), which has limited access and shared request limits. A personal API key uses your account’s access and limits. TheAudioDB is queried only when selected above. The key is stored in integration options, sent only to TheAudioDB, and removed from downloadable diagnostics.",
           "room_end_behavior": "Restore the saved room colors, optionally including saved brightness. A room light that was off before playback is turned off again. Keep leaves music lighting in place; turn off switches all selected room lights off.",
           "matrix_end_behavior": "Choose independently from room lights: restore the pre-playback matrix state, leave the last artwork visible, or switch the matrix off."
@@ -447,7 +449,7 @@
   "issues": {
     "rejected_api_key": {
       "title": "{service} rejected its API key",
-      "description": "Music Artwork Lighting ({entry}) cannot search {service} because the service rejected the API key. Open the integration, choose **Configure**, and check the key under **Artwork**. For Last.fm, use the API key, not the shared secret. Other cover services keep working meanwhile, and this message disappears once the key is accepted."
+      "description": "Music Artwork Lighting ({entry}) cannot search {service} because the service rejected the API key. Open the integration, choose **Configure**, and check the key under **Artwork**. For Last.fm, use the API key, not the shared secret, from an account with paid Last.fm Pro; other keys stopped working in December 2026. Animated covers are also available from Apple Music without a key. Other cover services keep working meanwhile, and this message disappears once the key is accepted."
     }
   }
 }

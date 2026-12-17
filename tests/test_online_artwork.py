@@ -522,6 +522,19 @@ async def test_queued_entry_does_not_shorten_or_extend_existing_retry_after(monk
 
 
 @pytest.mark.asyncio
+async def test_free_lastfm_key_is_explained_and_not_tried_for_every_song():
+    session = Session(lambda _url, _params: Response({"error": 33, "message": "Pro Required"}, status=403))
+    lookup = OnlineArtworkLookup(session)
+    lookup.configure("lastfm_only", "free-key")
+    await lookup.async_lookup("Musician", "Porter Robinson", "Nurture")
+    assert "Pro account" in lookup.failure_summary
+    await lookup.async_lookup("Look at the Sky", "Porter Robinson", "Nurture")
+    assert len(session.calls) == 1
+    lookup.clear_cache(retry_authentication=True)
+    await lookup.async_lookup("Musician", "Porter Robinson", "Nurture")
+    assert len(session.calls) == 2
+
+
 async def test_explicit_refresh_can_retry_same_key_after_authentication_failure():
     working = [False]
     session = Session(lambda _url, _params: missing() if working[0] else Response({"error": 10}))

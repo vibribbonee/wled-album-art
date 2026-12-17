@@ -34,7 +34,8 @@ async def test_configure_saves_validated_options_and_legacy_switches(hass):
         "session_end": {"room_end_behavior": "turn_off", "pause_behavior": "hold", "end_grace_seconds": 20},
         "artwork": {"animated_artwork": True, "online_artwork_lookup": False,
                     "artwork_provider_1": "deezer", "artwork_provider_2": "disabled",
-                    "artwork_provider_3": "disabled", "artwork_provider_4": "disabled"},
+                    "artwork_provider_3": "disabled", "artwork_provider_4": "disabled",
+                    "artwork_provider_5": "apple"},
         "source_filter": {"ignored_inputs": "HDMI 1\nHDMI 1, TV"},
         "no_art": {"no_art_behavior": "fallback_color", "no_art_during_session_behavior": "keep_previous"},
         "power": {"auto_power_mode": "none"},
@@ -46,7 +47,7 @@ async def test_configure_saves_validated_options_and_legacy_switches(hass):
     assert options["room_end_behavior"] == "turn_off"
     assert options["theme_lights_turn_on"] is False, "legacy switch follows the power choice"
     assert options["prevent_dark_theme_colors"] and options["balance_theme_spectrum"]
-    assert options["artwork_providers"] == ["deezer"]
+    assert options["artwork_providers"] == ["deezer", "apple"]
     assert options["ignored_inputs"] == "HDMI 1, TV"
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)

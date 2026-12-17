@@ -4,7 +4,7 @@ from collections.abc import Mapping
 
 DOMAIN = "wled_album_art"
 # Keep in sync with manifest.json; tests enforce this.
-INTEGRATION_VERSION = "0.17.4"
+INTEGRATION_VERSION = "0.18.0"
 # MusicBrainz asks clients to identify themselves with a name, version, and contact URL.
 USER_AGENT = (
     f"MusicArtworkLighting/{INTEGRATION_VERSION} "
@@ -102,8 +102,8 @@ DEFAULT_ARTWORK_PROVIDER_PRIORITY = "musicbrainz_first"
 ARTWORK_PROVIDER_PRIORITIES = (
     "musicbrainz_first", "lastfm_first", "musicbrainz_only", "lastfm_only"
 )
-ARTWORK_PROVIDERS = ("musicbrainz", "lastfm", "deezer", "theaudiodb")
-DEFAULT_ARTWORK_PROVIDERS = ("musicbrainz", "deezer", "lastfm", "theaudiodb")
+ARTWORK_PROVIDERS = ("musicbrainz", "lastfm", "deezer", "theaudiodb", "apple")
+DEFAULT_ARTWORK_PROVIDERS = ("musicbrainz", "deezer", "apple", "lastfm", "theaudiodb")
 
 
 def artwork_provider_order(options: Mapping[str, object]) -> tuple[str, ...]:

@@ -21,7 +21,7 @@ _MAX_CANDIDATES = 10
 _MAX_IMAGE_ATTEMPTS = 6
 _MAX_JSON_BYTES = 1_000_000
 _MAX_BACKOFF_ENTRIES = 128
-_REQUEST_INTERVALS = {"deezer": 1.0, "theaudiodb": 2.1}
+_REQUEST_INTERVALS = {"deezer": 1.0, "theaudiodb": 2.1, "apple": 3.0}
 _PROVIDER_LOCKS = {provider: asyncio.Lock() for provider in _REQUEST_INTERVALS}
 _LAST_REQUEST = {provider: 0.0 for provider in _REQUEST_INTERVALS}
 # Cooldowns are shared across integration entries. Raw API keys are never stored here.
@@ -42,6 +42,7 @@ _ERROR_MESSAGES = {
     "tls_error": "Could not verify the artwork provider's HTTPS certificate",
     "api_error": "The artwork provider returned an invalid response",
     "image_download_failed": "The artwork provider found a cover that could not be downloaded",
+    "ffmpeg_missing": "Animated covers from Apple need ffmpeg, which is not installed",
     "unsupported_image_host": "The artwork provider returned an unrecognized image host",
 }
 
@@ -53,30 +54,30 @@ def _text(value: object) -> str:
     return " ".join(str(value or "").split())[:200]
 
 
-def _match_key(value: object) -> str:
+def match_key(value: object) -> str:
     """Compare spelling and punctuation without discarding version names."""
     decomposed = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", _text(value)).casefold())
     return "".join(character for character in decomposed if character.isalnum())
 
 
-def _artist_queries(artist: str) -> list[str]:
+def artist_queries(artist: str) -> list[str]:
     """Try the full credit before one bounded primary-credit fallback."""
     primary = _ARTIST_SEPARATOR.split(artist, maxsplit=1)[0].strip()
     return list(dict.fromkeys(value for value in (artist, primary) if value))
 
 
-def _title_queries(title: str) -> list[str]:
+def title_queries(title: str) -> list[str]:
     """Only remove featured performers, keeping live, remix and remaster names."""
     plain = _FEATURE_CREDIT.sub("", title).strip()
     return list(dict.fromkeys(value for value in (title, plain) if value))
 
 
-def _same_title(actual: object, expected: str) -> bool:
+def same_title(actual: object, expected: str) -> bool:
     """A versioned track must match that version, not just its base title."""
     actual_text = _text(actual)
     return bool(actual_text) and bool(
-        {_match_key(value) for value in _title_queries(actual_text)}
-        & {_match_key(value) for value in _title_queries(expected)}
+        {match_key(value) for value in title_queries(actual_text)}
+        & {match_key(value) for value in title_queries(expected)}
     )
 
 
@@ -220,9 +221,9 @@ class CatalogArtworkLookup:
     async def _async_deezer_cover(
         self, title: str, artist: str, album: str, attempts: dict,
     ) -> bytes | None:
-        for credited_artist in _artist_queries(artist):
-            for track_title in _title_queries(title):
-                payload = await self._async_json(
+        for credited_artist in artist_queries(artist):
+            for track_title in title_queries(title):
+                payload = await self.async_json(
                     "deezer", "https://api.deezer.com/search",
                     {"q": f"{credited_artist} {track_title}", "limit": _MAX_CANDIDATES},
                 )
@@ -238,13 +239,13 @@ class CatalogArtworkLookup:
                     if not isinstance(artist_data, dict) or not isinstance(album_data, dict):
                         continue
                     if (
-                        _match_key(artist_data.get("name")) != _match_key(credited_artist)
-                        or not _same_title(row.get("title"), title)
+                        match_key(artist_data.get("name")) != match_key(credited_artist)
+                        or not same_title(row.get("title"), title)
                     ):
                         continue
                     # Catalogs may associate a song with a single or compilation.
                     # Prefer the reported album without rejecting the right track.
-                    score = int(bool(album) and _match_key(album_data.get("title")) == _match_key(album))
+                    score = int(bool(album) and match_key(album_data.get("title")) == match_key(album))
                     candidates.append((score, album_data))
                 candidates.sort(key=lambda item: item[0], reverse=True)
                 for _score, album_data in candidates:
@@ -258,8 +259,8 @@ class CatalogArtworkLookup:
         """Albums Deezer lists the track on (singles and compilations included)."""
         title, artist = _text(title), _text(artist)
         albums: list[str] = []
-        for credited_artist in _artist_queries(artist):
-            payload = await self._async_json(
+        for credited_artist in artist_queries(artist):
+            payload = await self.async_json(
                 "deezer", "https://api.deezer.com/search",
                 {"q": f"{credited_artist} {title}", "limit": _MAX_CANDIDATES},
             )
@@ -269,8 +270,8 @@ class CatalogArtworkLookup:
                 artist_data, album_data = row.get("artist"), row.get("album")
                 if (
                     isinstance(artist_data, dict) and isinstance(album_data, dict)
-                    and _match_key(artist_data.get("name")) == _match_key(credited_artist)
-                    and _same_title(row.get("title"), title)
+                    and match_key(artist_data.get("name")) == match_key(credited_artist)
+                    and same_title(row.get("title"), title)
                     and album_data.get("title") and album_data["title"] not in albums
                 ):
                     albums.append(str(album_data["title"]))
@@ -285,31 +286,31 @@ class CatalogArtworkLookup:
         api_key_segment = quote(self._theaudiodb_api_key, safe="")
         base = f"https://www.theaudiodb.com/api/v1/json/{api_key_segment}"
         attempted_album_ids: set[str] = set()
-        for credited_artist in _artist_queries(artist):
+        for credited_artist in artist_queries(artist):
             if album:
-                payload = await self._async_json(
+                payload = await self.async_json(
                     "theaudiodb", f"{base}/searchalbum.php", {"s": credited_artist, "a": album},
                 )
                 for row in self._rows(payload, "album"):
                     if (
-                        _match_key(row.get("strArtist")) != _match_key(credited_artist)
-                        or _match_key(row.get("strAlbum")) != _match_key(album)
+                        match_key(row.get("strArtist")) != match_key(credited_artist)
+                        or match_key(row.get("strAlbum")) != match_key(album)
                     ):
                         continue
                     image = await self._async_album_image(row, attempts)
                     if image is not None:
                         return image
-            for track_title in _title_queries(title):
-                payload = await self._async_json(
+            for track_title in title_queries(title):
+                payload = await self.async_json(
                     "theaudiodb", f"{base}/searchtrack.php", {"s": credited_artist, "t": track_title},
                 )
                 candidates = [
                     row for row in self._rows(payload, "track")
-                    if _match_key(row.get("strArtist")) == _match_key(credited_artist)
-                    and _same_title(row.get("strTrack"), title)
+                    if match_key(row.get("strArtist")) == match_key(credited_artist)
+                    and same_title(row.get("strTrack"), title)
                 ]
                 candidates.sort(
-                    key=lambda row: bool(album) and _match_key(row.get("strAlbum")) == _match_key(album),
+                    key=lambda row: bool(album) and match_key(row.get("strAlbum")) == match_key(album),
                     reverse=True,
                 )
                 for row in candidates:
@@ -326,13 +327,13 @@ class CatalogArtworkLookup:
                     ):
                         continue
                     attempted_album_ids.add(album_id)
-                    album_payload = await self._async_json(
+                    album_payload = await self.async_json(
                         "theaudiodb", f"{base}/album.php", {"m": album_id},
                     )
                     for album_row in self._rows(album_payload, "album"):
                         if (
                             str(album_row.get("idAlbum") or "") != album_id
-                            or _match_key(album_row.get("strArtist")) != _match_key(credited_artist)
+                            or match_key(album_row.get("strArtist")) != match_key(credited_artist)
                         ):
                             continue
                         image = await self._async_album_image(album_row, attempts)
@@ -385,7 +386,7 @@ class CatalogArtworkLookup:
             attempts["failed"] = True
         return image
 
-    async def _async_json(self, provider: str, url: str, params: dict) -> dict:
+    async def async_json(self, provider: str, url: str, params: dict) -> dict:
         async with _PROVIDER_LOCKS[provider]:
             if reason := self.blocked_reason(provider):
                 raise CatalogLookupError(provider, reason)
@@ -407,8 +408,8 @@ class CatalogArtworkLookup:
             timeout=aiohttp.ClientTimeout(total=12), allow_redirects=False,
         ) as response:
             status = response.status
-            if status == 429 or status >= 500 or (provider == "deezer" and status == 403):
-                reason = "rate_limited" if status == 429 else "service_unavailable"
+            if status == 429 or status >= 500 or (provider in {"deezer", "apple"} and status == 403):
+                reason = "rate_limited" if status == 429 or (provider, status) == ("apple", 403) else "service_unavailable"
                 self._remember_failure(provider, reason, self._retry_after_seconds(response.headers))
                 raise CatalogLookupError(provider, reason)
             if provider == "theaudiodb" and status in {401, 403, 404}:

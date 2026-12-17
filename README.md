@@ -29,7 +29,7 @@ flowchart TD
     C --> H[Home Assistant artwork entity]
 ```
 
-With online search enabled, the integration can fetch a missing cover or look for an animated version of a static player cover. You can choose MusicBrainz and Cover Art Archive, Deezer, Last.fm, and TheAudioDB in the settings.
+With online search enabled, the integration can fetch a missing cover or look for an animated version of a static player cover. You can choose MusicBrainz and Cover Art Archive, Deezer, Apple Music (animated covers), Last.fm, and TheAudioDB in the settings.
 
 ## Setup
 
