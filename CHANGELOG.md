@@ -5,6 +5,7 @@
 - New cover service **Apple Music**, for animated covers, without a key or account. It cuts a short loop out of the album's video. Not every album has one; the player cover then stays. New installations use it. If you saved your cover services before, choose it under **Configure → Artwork**. Artist and album are sent to Apple.
 - There is now room for five cover services.
 - Last.fm only accepts keys from paid Pro accounts since December 2026. That is now explained in Status and under Repairs, and such a key is not tried again for every song.
+- Shorter texts in setup and **Configure**: each field says what it does in one line.
 
 ## 0.17.4 — Album pins match catalog album names
 

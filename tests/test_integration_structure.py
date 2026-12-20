@@ -277,14 +277,13 @@ def test_device_health_sensor_is_event_driven_and_reports_each_output() -> None:
     assert "_attr_should_poll = False" in sensor_source
 
 
-def test_source_priority_help_explains_order_and_diagnostic_preview() -> None:
+def test_source_priority_help_explains_order() -> None:
     import json
 
     strings = json.loads((COMPONENT_DIR / "strings.json").read_text())
-    description = strings["options"]["step"]["init"]["data_description"]["source_entities"]
-    assert "first eligible" in description
-    assert "Current source" in description
-    assert "Artwork is resolved for that source" in description
+    description = strings["options"]["step"]["init"]["data_description"]["source_entities"].lower()
+    assert "in order" in description
+    assert "first" in description
     translation = json.loads((COMPONENT_DIR / "translations" / "en.json").read_text())
     assert strings == translation
 

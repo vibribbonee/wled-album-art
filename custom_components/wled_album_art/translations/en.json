@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Music Artwork Lighting",
-        "description": "Select one WLED matrix light for this music experience, or leave the matrix empty for theme-light-only mode or artwork and colors for dashboards. Each matrix has its own integration entry and independent settings; use another entry for another display. Choose one initial media player here, then set the full ordered player priority under Configure.",
+        "description": "Pick one WLED matrix, or leave the matrix empty to only color room lights. Set the full player order later under Configure.",
         "data": {
           "source_entity": "Initial media player",
           "wled_pin": "Optional WLED configuration PIN",
@@ -15,7 +15,7 @@
       "target_not_wled": "Select a light entity created by the Home Assistant WLED integration.",
       "wled_config_missing": "Could not find the WLED device configuration for that light.",
       "source_missing": "The selected media player entity does not exist.",
-      "target_already_configured": "This light is already controlled by another Music Artwork Lighting entry. Use a different matrix or configure the existing entry."
+      "target_already_configured": "Another Music Artwork Lighting entry already uses this light."
     },
     "abort": {
       "already_configured": "This WLED target is already configured."
@@ -25,7 +25,7 @@
     "step": {
       "init": {
         "title": "Playback and outputs",
-        "description": "Choose which players and lights this entry should manage. The next screen will show tuning settings for the selected outputs.",
+        "description": "Players and lights for this entry. Tuning follows on the next screen.",
         "sections": {
           "playback": {
             "name": "Playback",
@@ -45,20 +45,20 @@
           "device_warmup_delay_seconds": "Wait after a light or matrix powers on or reconnects before sending commands (seconds)"
         },
         "data_description": {
-          "device_warmup_delay_seconds": "Wait this many seconds after any light or matrix powers on or reconnects before sending commands. The delay applies separately to each device; other devices continue working independently.",
-          "source_entities": "Order matters: the first eligible playing music source wins. Artwork is resolved for that source, using online search if enabled, before applying the missing-cover behavior. Current source diagnostics explain the selected player.",
-          "source_stabilization": "Wait for player metadata to settle before switching sources or artwork. Increase slightly if your player briefly exposes incomplete metadata.",
-          "target_entity": "Clear this selection to run without a WLED matrix. Leave theme lights empty too to expose only artwork and color entities for dashboards and automations.",
-          "theme_light_entities": "Optional room lights to color from the cover. Select each light in only one entry, and do not include the matrix here."
+          "device_warmup_delay_seconds": "Wait after any light or matrix powers on or reconnects.",
+          "source_entities": "In order: the first player that's playing wins.",
+          "source_stabilization": "Wait for the player's song info to settle before switching.",
+          "target_entity": "Clear to run without a matrix.",
+          "theme_light_entities": "Room lights to color from the cover. Not the matrix."
         }
       },
       "tuning": {
         "title": "Lighting and session behavior",
-        "description": "Settings are grouped by what they affect. Matrix and room-light settings only appear when that output is selected.",
+        "description": "Matrix and room-light settings show only when that output is selected.",
         "sections": {
           "artwork": {
             "name": "Artwork",
-            "description": "Cover search services, optional API keys, and animation for the matrix and shared Home Assistant artwork."
+            "description": "Cover search, API keys and animation."
           },
           "matrix": {
             "name": "Matrix display",
@@ -82,7 +82,7 @@
           },
           "source_filter": {
             "name": "Ignored player inputs",
-            "description": "Optionally skip named inputs such as a TV input. Match the player source value, not the media-player entity name."
+            "description": "Skip inputs such as a TV input."
           }
         },
         "data": {
@@ -123,48 +123,48 @@
           "matrix_end_behavior": "Matrix when playback ends"
         },
         "data_description": {
-          "animated_artwork": "Enabled by default. Play animated covers on the matrix and the Artwork image entity. With online search enabled, show the player cover first, then check for an animated alternative in the background. Static results keep the player cover. Turning this off restores the original player cover after an upgrade; otherwise it uses the cached cover's first frame.",
-          "image_fit": "Choose crop-to-fill, black bars, blurred fill, dominant cover-color fill, or mirrored artwork edges. Adjustable blur and background brightness apply to the custom blurred, solid-color, and mirrored styles. The fixed soft/medium/strong presets retain their own brightness.",
-          "image_crop_position": "Choose which part of the cover stays in view when it must be cropped. This also anchors the zoomed artwork inside fit modes.",
-          "image_zoom": "100% shows the original cover scale. Increase the value to zoom in; crop position controls which part stays visible. This affects the foreground cover as well as crop-to-fill framing.",
-          "image_blur_strength": "Used only by the adjustable blurred-background style. 0% keeps the background sharp; larger values soften it more.",
-          "image_background_brightness": "Adjusts the filled area behind the cover in custom blur, dominant-color, and mirrored-edge styles. Set 0% for a black background; 100% keeps its natural brightness.",
-          "transition_style": "Choose the visual effect used when the album cover changes. Fade is the recommended everyday option; other effects are more noticeable.",
-          "transition_seconds": "Controls how long the matrix transition takes. Shorter values feel snappier; longer values feel smoother.",
-          "fade_to_black": "Before each new cover, WLED changes the matrix segment from its Image effect to Solid black and then back to Image. Some WLED builds can show a brief visual glitch during this effect change. Turn this off to use a direct native transition between covers.",
+          "animated_artwork": "Play animated covers when one exists.",
+          "image_fit": "How the cover fills the matrix.",
+          "image_crop_position": "Which part of the cover stays in view when cropped.",
+          "image_zoom": "100% is the original size.",
+          "image_blur_strength": "For the adjustable blur style. 0% is sharp.",
+          "image_background_brightness": "Brightness behind the cover. 0% is black.",
+          "transition_style": "Effect when the cover changes. Fade suits every day.",
+          "transition_seconds": "How long the change takes.",
+          "fade_to_black": "Dip to black between covers. Turn off if your WLED flickers.",
           "black_pause": "Time spent at black between covers when fade-to-black is enabled. Set to 0 for no extra pause.",
-          "theme_color_mode": "Changes how album-cover colors are distributed across your theme lights. Artwork palette is the general-purpose recommendation.",
-          "theme_light_transition": "Sets the time for color fades and fade-to-black. It is ignored for instant changes and device-default timing. Some lights may use their own transition when the device-default mode is selected.",
-          "end_grace_seconds": "How long playback must remain stopped, or paused with the grace-period behavior selected, before the end behavior runs. Resume playback to cancel the countdown.",
+          "theme_color_mode": "How cover colors spread over the lights.",
+          "theme_light_transition": "Fade time for room lights.",
+          "end_grace_seconds": "How long playback must stay stopped before the end behavior runs.",
           "segment_id": "The WLED segment to receive the artwork. Most single-matrix setups use segment 0.",
-          "auto_detect_size": "Use dimensions reported by WLED when available. Manual width and height are fallback values when detection is unavailable or disabled.",
-          "pause_behavior": "Some Cast players keep the last album visible after casting stops. End after the grace period is recommended for reliable cleanup; choose hold to preserve the scene indefinitely during a pause.",
-          "theme_fade_mode": "Choose whether theme lights change instantly, fade directly between album colors, or fade to black in sync with the matrix when its fade-to-black option is enabled. Device default leaves transition timing to each light.",
-          "theme_color_adjustments": "Choose whether to lift near-black extracted colors, balance their perceived brightness, apply both, or use the artwork colors as-is.",
-          "auto_power_mode": "Power-on behavior applies only to outputs selected above. With both matrix and theme lights selected, choose which output types may turn on automatically. With one output type selected, the choices are power it on or leave it off.",
-          "no_art_behavior": "Used before any cover art has appeared in the current session. Wait leaves lights unchanged until music metadata or cover art is available. Choose a fallback scene only if you want supported audio-only sources to affect the room.",
-          "no_art_during_session_behavior": "Used only after cover art appeared in the current session. Keep the last scene through brief metadata gaps, use the configured fallback color on room lights with the matrix off, or turn selected outputs off.",
-          "online_artwork_lookup": "Search selected services for missing music covers. When Animated artwork is also enabled, show a usable static player cover first, then look for an animated alternative in the background. Keep the original unless a real animation is found. Both searches send title, artist, and album to selected services, even when a static cover is already available. Results are reused for the song; Refresh artwork retries, subject to service cooldowns. Turn off to stop both searches. Video/TV-only sources are not searched.",
-          "lastfm_api_key": "Optional. Since December 2026, Last.fm only accepts keys from accounts with paid Last.fm Pro. Enter the API key from your Last.fm API account. The shared secret is not used for cover lookups. Last.fm is queried only when selected above. Status shows key and connection errors; its online_artwork_lookup attributes give each service result. The key is stored in integration options and sent to Last.fm for lookups.",
-          "ignored_inputs": "Optional. Enter exact source values shown in the media player attributes to skip those inputs. Separate values with commas or new lines. Matching ignores capitalization and punctuation. Example: Product (TV), Product (HDMI1). Leave blank to allow all inputs.",
-          "artwork_provider_1": "Try selected services from first to fifth until a missing cover is found. For an animated alternative to a player cover, continue past static results. Choose Disabled to skip a position; repeated services are used once. Disable all five to make no online requests. MusicBrainz / Cover Art Archive and Deezer need no key. Apple Music only has animated covers, so it is only used for those; artist and album are sent to Apple. Last.fm is skipped without an API key. TheAudioDB can use its limited shared free key.",
-          "artwork_provider_2": "Try this service if earlier services have no matching cover or are unavailable. Disabled skips this position.",
-          "artwork_provider_3": "Try this service if earlier services have no matching cover or are unavailable. Disabled skips this position.",
-          "artwork_provider_4": "Try this service if earlier services have no matching cover or are unavailable. Disabled skips this position.",
-          "artwork_provider_5": "Try this service if earlier services have no matching cover or are unavailable. Disabled skips this position.",
-          "theaudiodb_api_key": "Leave blank to use TheAudioDB’s shared free key (123), which has limited access and shared request limits. A personal API key uses your account’s access and limits. TheAudioDB is queried only when selected above. The key is stored in integration options, sent only to TheAudioDB, and removed from downloadable diagnostics.",
-          "room_end_behavior": "Restore the saved room colors, optionally including saved brightness. A room light that was off before playback is turned off again. Keep leaves music lighting in place; turn off switches all selected room lights off.",
-          "matrix_end_behavior": "Choose independently from room lights: restore the pre-playback matrix state, leave the last artwork visible, or switch the matrix off."
+          "auto_detect_size": "Use the size WLED reports; width and height are the fallback.",
+          "pause_behavior": "On pause: end after the grace period, or hold the scene.",
+          "theme_fade_mode": "Instant, fade between colors, or fade to black with the matrix.",
+          "theme_color_adjustments": "Lift very dark colors, even out brightness, both, or neither.",
+          "auto_power_mode": "Which outputs may switch on by themselves.",
+          "no_art_behavior": "Before the first cover of a session: wait, or show the fallback scene.",
+          "no_art_during_session_behavior": "When a later song has no cover: keep the last scene, use the fallback color, or turn off.",
+          "online_artwork_lookup": "Search the services below for missing or animated covers. Sends title, artist and album.",
+          "lastfm_api_key": "Optional. Needs a paid Last.fm Pro account. Use the API key, not the shared secret.",
+          "ignored_inputs": "Source names to skip, comma-separated, e.g. Product (TV).",
+          "artwork_provider_1": "Tried in order. MusicBrainz and Deezer need no key; Apple Music is only used for animated covers.",
+          "artwork_provider_2": "Tried if earlier ones find nothing.",
+          "artwork_provider_3": "Tried if earlier ones find nothing.",
+          "artwork_provider_4": "Tried if earlier ones find nothing.",
+          "artwork_provider_5": "Tried if earlier ones find nothing.",
+          "theaudiodb_api_key": "Optional. Blank uses the shared free key.",
+          "room_end_behavior": "Restore the room's colors, keep them, or turn the lights off.",
+          "matrix_end_behavior": "Restore the matrix, keep the last cover, or turn it off."
         }
       }
     },
     "error": {
       "target_not_wled": "Select a light entity created by the Home Assistant WLED integration.",
       "wled_config_missing": "Could not find the WLED device configuration for that light.",
-      "target_already_configured": "This WLED matrix is already assigned to another Music Artwork Lighting entry. Use a different matrix or configure the existing entry.",
+      "target_already_configured": "Another Music Artwork Lighting entry already uses this matrix.",
       "output_roles_overlap": "A matrix cannot also be a theme light. Remove {entities} from the theme-light selection.",
-      "output_already_configured": "These lights are already controlled by another Music Artwork Lighting entry: {entities}. Remove them here or from the other entry to avoid conflicting commands.",
-      "output_not_physical": "Select physical room lights. {entities} is an integration configuration control, not a lighting output."
+      "output_already_configured": "Already used by another entry: {entities}.",
+      "output_not_physical": "{entities} isn't a light. Pick room lights."
     }
   },
   "entity": {
@@ -387,7 +387,7 @@
   "services": {
     "pin_artwork": {
       "name": "Pin artwork",
-      "description": "Use this image for an album or track on every player, ahead of the player's cover and online searches. Use it for an animated cover a cover service does not return. The player's cover is still used if the image cannot be loaded.",
+      "description": "Use this image for an album or track on every player, ahead of other covers.",
       "fields": {
         "url": {
           "name": "Image URL",
@@ -449,7 +449,7 @@
   "issues": {
     "rejected_api_key": {
       "title": "{service} rejected its API key",
-      "description": "Music Artwork Lighting ({entry}) cannot search {service} because the service rejected the API key. Open the integration, choose **Configure**, and check the key under **Artwork**. For Last.fm, use the API key, not the shared secret, from an account with paid Last.fm Pro; other keys stopped working in December 2026. Animated covers are also available from Apple Music without a key. Other cover services keep working meanwhile, and this message disappears once the key is accepted."
+      "description": "{service} rejected the API key for {entry}. Check it under **Configure → Artwork**. Last.fm needs a paid Pro account. Other services keep working."
     }
   }
 }
