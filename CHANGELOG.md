@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.3 — README
+
+- Shorter README with a picture.
+
 ## 0.18.2 — New icon
 
 - New icon: the album cover on an LED matrix, with its colours lighting the room.
