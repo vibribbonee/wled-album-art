@@ -489,7 +489,7 @@ def test_decorative_lights_can_follow_matrix_fade_to_black() -> None:
     strings = json.loads((component / "strings.json").read_text())
     assert "CONF_THEME_FADE_MODE" in select_source
     assert "_async_fade_theme_lights_to_black" in manager_source
-    assert "self.fade_to_black\n                            and self.fade_theme_lights_with_matrix" in manager_source
+    assert "self.fade_to_black and self.fade_theme_lights_with_matrix" in " ".join(manager_source.split())
     assert set(strings["entity"]["select"]["theme_fade_mode"]["state"]) == {
         "matrix_black", "colors", "instant", "device_default",
     }

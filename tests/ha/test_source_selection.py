@@ -105,3 +105,48 @@ async def test_pause_ends_after_the_grace_period_unless_set_to_hold(hass, aiocli
     await _settle(hass, 30)
     assert manager._session_active, "hold keeps a paused session"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def _play_without_cover(hass, player, title="Next song"):
+    hass.states.async_set(player, "playing", {
+        "media_title": title, "media_artist": "Artist", "media_content_type": "music",
+    })
+
+
+async def test_a_track_without_a_cover_mid_session_keeps_the_previous_one(hass, aioclient_mock):
+    entry, manager = await _setup(hass, aioclient_mock)
+    _play(hass, FIRST, "first")
+    await _settle(hass)
+    assert manager.status.startswith("Playing")
+    shown = manager._last_key
+
+    _play_without_cover(hass, FIRST)
+    await _settle(hass)
+    assert manager._session_active
+    assert manager.status.startswith("Playing without cover art — keeping the previous artwork")
+    assert manager._last_key == shown, "the scene on the lights is left alone"
+    assert manager._current_title == "Next song"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_new_player_without_a_cover_waits_for_one(hass, aioclient_mock):
+    entry, manager = await _setup(hass, aioclient_mock)
+    _play_without_cover(hass, SECOND, "No cover yet")
+    await _settle(hass)
+    assert not manager._session_active
+    assert manager.status.startswith(f"Waiting for artwork from {SECOND}")
+    assert manager._current_title == "No cover yet"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_without_waiting_a_coverless_track_gets_the_fallback_colour(hass, aioclient_mock):
+    entry, manager = await _setup(hass, aioclient_mock, no_art_behavior="fallback_color")
+    _play_without_cover(hass, FIRST)
+    await _settle(hass)
+    assert manager._last_key is not None and manager._last_key[0] == "no_art"
+    assert manager._last_key[-1] == "start"
+    assert manager.status.startswith("Playing")
+
+    await manager.async_update()
+    assert manager.status.endswith("fallback scene unchanged"), "nothing is sent twice"
+    assert await hass.config_entries.async_unload(entry.entry_id)

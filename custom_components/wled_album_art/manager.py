@@ -158,6 +158,16 @@ class SourceScan(NamedTuple):
     preferred_source: SourceCandidate | None
 
 
+class PickedArtwork(NamedTuple):
+    """The track whose cover an update will show."""
+
+    source_entity: str
+    state: object
+    selected_urls: tuple
+    key: TrackKey
+    online_artwork_by_source: dict[str, bytes]
+
+
 class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
     """Coordinate one music session across its players, matrices, and room lights."""
 
@@ -2292,7 +2302,11 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
         return failures
 
     async def async_update(self, force: bool = False) -> None:
-        """Update one chosen music source to every configured matrix and theme light."""
+        """Update one chosen music source to every configured matrix and theme light.
+
+        In three steps: pick what to show (or settle on a status and stop), load and
+        prepare its artwork, and show it on the matrices and theme lights.
+        """
         if self._stopping:
             return
         async with self._lock:
@@ -2303,447 +2317,537 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 return
             if not self._follow_playback_state(source_ids):
                 return
+            ready_outputs = self._outputs_ready_for_update()
+            picked = await self._async_pick_artwork_source(source_ids, ready_outputs, force)
+            if picked is None:
+                return
+            await self._async_show_artwork(picked, ready_outputs, force)
 
-            ready_outputs = (
-                self._ready_matrix_outputs()
-                if self.matrix_enabled and self.matrix_output_enabled else []
+    def _outputs_ready_for_update(self) -> list[MatrixOutput]:
+        """Matrices that can take new art now."""
+        ready_outputs = (
+            self._ready_matrix_outputs()
+            if self.matrix_enabled and self.matrix_output_enabled else []
+        )
+        # A matrix with an outstanding snapshot from an earlier session must
+        # finish restoring that state before we overwrite it with new art.
+        # Keep it isolated; other matrices and theme lights continue normally.
+        deferred_matrix = (self._session_journal or {}).get("deferred_matrix_restores", {})
+        return [
+            output for output in ready_outputs
+            if output.entity_id not in deferred_matrix
+        ]
+
+    async def _async_pick_artwork_source(
+        self, source_ids: list[str], ready_outputs: list[MatrixOutput], force: bool
+    ) -> PickedArtwork | None:
+        """The source whose cover to show, or None when that is settled otherwise.
+
+        None means a status was set, a no-art scene was applied, or the cover on
+        screen is already the right one.
+        """
+        scan = self._scan_sources(source_ids)
+        playing_with_art, playing_without_art = scan.playing_with_art, scan.playing_without_art
+        online_artwork_by_source = self._look_up_missing_cover(source_ids, scan)
+        if online_artwork_by_source is None:
+            return None
+
+        if not playing_with_art and playing_without_art:
+            if await self._async_continue_session_without_art(source_ids, playing_without_art, ready_outputs):
+                return None
+            # A new unrelated no-art source cannot inherit another source's
+            # dashboard cover. Same-session keep-previous returned above.
+            self._clear_artwork_data()
+
+        if self._keep_previous_cover_while_waiting(source_ids, scan.preferred_source, online_artwork_by_source):
+            return None
+
+        if not playing_with_art and playing_without_art and self.no_art_behavior != "wait":
+            await self._async_start_without_art(source_ids, playing_without_art, ready_outputs, force)
+            return None
+        if not playing_with_art and playing_without_art and self.no_art_behavior == "wait":
+            selected_candidate = first_priority_candidate(
+                source_ids, [(entity, state) for entity, state, _url in playing_without_art]
             )
-            # A matrix with an outstanding snapshot from an earlier session must
-            # finish restoring that state before we overwrite it with new art.
-            # Keep it isolated; other matrices and theme lights continue normally.
-            deferred_matrix = (self._session_journal or {}).get("deferred_matrix_restores", {})
-            ready_outputs = [
-                output for output in ready_outputs
-                if output.entity_id not in deferred_matrix
-            ]
-
-            (
-                playing_with_art, playing_without_art, ignored_inputs,
-                unrecognized_no_art_sources, paused_present, preferred_source,
-            ) = self._scan_sources(source_ids)
-            online_artwork_by_source: dict[str, bytes] = {}
-
-            # Resolve missing covers only for audio candidates the normal source
-            # filter already accepts. In particular, this never searches generic
-            # video/TV input metadata. The lookup is cached and rate-limited.
-            if self.online_artwork_lookup_enabled and not playing_with_art and playing_without_art:
-                lookup_candidate = first_priority_candidate(
-                    source_ids, [(entity, state) for entity, state, _url in playing_without_art]
-                )
-                if lookup_candidate is not None:
-                    source_entity, state = lookup_candidate
-                    title = state.attributes.get("media_title")
-                    artist = (
-                        state.attributes.get("media_artist")
-                        or state.attributes.get("media_album_artist")
-                    )
-                    if title and artist and not self._is_video_media(state):
-                        ready, image_bytes = self._cached_missing_cover(
-                            title, artist, state.attributes.get("media_album_name"),
-                            "Searching online for a missing cover",
-                        )
-                        if not ready:
-                            return
-                        self._schedule_artwork_retry()
-                        if image_bytes:
-                            online_artwork_by_source[source_entity] = image_bytes
-                            playing_with_art.append((source_entity, state, ()))
-                    else:
-                        self._online_artwork_lookup.release_current_track()
-
-            if not playing_with_art and playing_without_art:
-                selected_candidate = first_priority_candidate(
-                    source_ids, [(entity, state) for entity, state, _url in playing_without_art]
-                )
-                if selected_candidate is not None and self._session_has_artwork_for(selected_candidate[1]):
-                    source_entity, state = selected_candidate
-                    self._last_source_entity = source_entity
-                    self._current_title = state.attributes.get("media_title")
-                    self._current_artist = state.attributes.get("media_artist")
-                    continuation = self.no_art_during_session_behavior
-                    if continuation == "keep_previous":
-                        self._set_status(
-                            "Playing without cover art — keeping the current scene"
-                            if self._last_key is not None and self._last_key[0] == "no_art"
-                            else "Playing without cover art — keeping the previous artwork"
-                        )
-                        return
-                    key = NoArtKey(
-                        "no_art", source_entity, self._current_title, self._current_artist,
-                        continuation, self.no_art_color, self.no_art_brightness,
-                        "during_session",
-                    )
-                    await self._async_apply_no_art_scene(
-                        source_entity, key, ready_outputs, behavior=continuation
-                    )
-                    return
-                # A new unrelated no-art source cannot inherit another source's
-                # dashboard cover. Same-session keep-previous returned above.
-                self._clear_artwork_data()
-
-            # Preserve the previous cover through brief gaps, but never let stickiness
-            # defeat a higher-priority source becoming eligible.
-            if self._last_source_entity and self._last_source_entity in source_ids:
-                current_source_state = self.hass.states.get(self._last_source_entity)
-                if (
-                    current_source_state
-                    and current_source_state.state in ("playing", "buffering")
-                    and self._is_music_activity(current_source_state)
-                ):
-                    current_source_url = self._artwork_url(current_source_state)
-                    current_index = source_ids.index(self._last_source_entity)
-                    preferred_index = (
-                        source_ids.index(preferred_source.entity_id)
-                        if preferred_source is not None else None
-                    )
-                    if (
-                        current_source_state.state == "buffering"
-                        or (
-                            not current_source_url
-                            and self._last_source_entity not in online_artwork_by_source
-                            and self.no_art_behavior == "wait"
-                        )
-                    ) and (
-                        preferred_index is None or preferred_index >= current_index
-                    ):
-                        self._set_status(
-                            f"Waiting for artwork from {self._last_source_entity}; keeping previous cover"
-                        )
-                        return
-
-            if not playing_with_art and playing_without_art and self.no_art_behavior != "wait":
-                selected_candidate = first_priority_candidate(
-                    source_ids, [(entity, state) for entity, state, _url in playing_without_art]
-                )
-                if selected_candidate is None:
-                    self._set_status("Waiting for playback")
-                    return
-                source_entity, state = selected_candidate
-                self._last_source_entity = source_entity
+            if selected_candidate:
+                self._last_source_entity, state = selected_candidate
                 self._current_title = state.attributes.get("media_title")
                 self._current_artist = state.attributes.get("media_artist")
-                key = NoArtKey(
-                    "no_art", source_entity, self._current_title, self._current_artist,
-                    self.no_art_behavior, self.no_art_color, self.no_art_brightness,
-                    "start",
-                )
-                matrix_needs_fallback = any(
-                    output.last_matrix_key != key for output in ready_outputs
-                )
-                theme_needs_fallback = any(
-                    self._theme_last_key.get(entity_id) != key
-                    and (light_state := self.hass.states.get(entity_id)) is not None
-                    and light_state.state not in ("unknown", "unavailable")
-                    and (light_state.state == "on" or self.theme_lights_turn_on)
-                    for entity_id in self.theme_light_entities
-                )
-                if not force and key == self._last_key and not matrix_needs_fallback and not theme_needs_fallback:
-                    self._set_status("Playing — fallback scene unchanged")
-                    return
-                await self._async_apply_no_art_scene(
-                    source_entity, key, ready_outputs
-                )
-                return
-            if not playing_with_art and playing_without_art and self.no_art_behavior == "wait":
-                selected_candidate = first_priority_candidate(
-                    source_ids, [(entity, state) for entity, state, _url in playing_without_art]
-                )
-                if selected_candidate:
-                    self._last_source_entity, state = selected_candidate
-                    self._current_title = state.attributes.get("media_title")
-                    self._current_artist = state.attributes.get("media_artist")
 
-            if playing_with_art:
-                selected_candidate = first_priority_candidate(
-                    source_ids, [(entity, (state, urls)) for entity, state, urls in playing_with_art]
-                )
-                if selected_candidate is None:
-                    self._set_status("Waiting for playback")
-                    return
-                source_entity, (state, selected_urls) = selected_candidate
-                self._last_source_entity = source_entity
-                self._current_title = state.attributes.get("media_title")
-                self._current_artist = (
+        if not playing_with_art:
+            self._set_waiting_status(source_ids, scan)
+            return None
+        return self._pick_track(source_ids, playing_with_art, online_artwork_by_source, ready_outputs, force)
+
+    def _look_up_missing_cover(self, source_ids: list[str], scan: SourceScan) -> dict[str, bytes] | None:
+        """Covers found online for players that have none, by source; None to wait for the lookup.
+
+        A cover that is found joins scan.playing_with_art.
+        """
+        online_artwork_by_source: dict[str, bytes] = {}
+        # Resolve missing covers only for audio candidates the normal source
+        # filter already accepts. In particular, this never searches generic
+        # video/TV input metadata. The lookup is cached and rate-limited.
+        if self.online_artwork_lookup_enabled and not scan.playing_with_art and scan.playing_without_art:
+            lookup_candidate = first_priority_candidate(
+                source_ids, [(entity, state) for entity, state, _url in scan.playing_without_art]
+            )
+            if lookup_candidate is not None:
+                source_entity, state = lookup_candidate
+                title = state.attributes.get("media_title")
+                artist = (
                     state.attributes.get("media_artist")
                     or state.attributes.get("media_album_artist")
                 )
-                self._online_artwork_lookup.observe_track(
-                    self._current_title, self._current_artist,
-                    state.attributes.get("media_album_name"),
-                )
-                self._animated_artwork_lookup.observe_track(
-                    self._current_title, self._current_artist,
-                    state.attributes.get("media_album_name"),
-                )
-                key = TrackKey(
-                    "track", source_entity, state.attributes.get("media_title"),
-                    self._current_artist, selected_urls,
-                    str(state.attributes.get("media_content_type") or ""),
-                    str(state.attributes.get("source") or ""),
-                    str(state.attributes.get("soundtouchplus_source") or ""),
-                    str(state.attributes.get("app_name") or ""),
-                    str(state.attributes.get("media_album_name") or ""),
-                    not selected_urls and source_entity in online_artwork_by_source,
-                    self._artwork_provider_revision,
-                )
-                matrix_needs_this_cover = any(output.last_matrix_key != key for output in ready_outputs)
-                deferred_theme = (self._session_journal or {}).get("deferred_theme_restores", {})
-                theme_needs_this_cover = any(
-                    entity_id not in deferred_theme
-                    and not self._entity_in_recovery_cooldown(entity_id)
-                    and self._theme_last_key.get(entity_id) != key
-                    and (light_state := self.hass.states.get(entity_id)) is not None
-                    and light_state.state not in ("unknown", "unavailable")
-                    and (light_state.state == "on" or self.theme_lights_turn_on)
-                    for entity_id in self.theme_light_entities
-                )
-                if not force and key == self._last_key and not matrix_needs_this_cover and not theme_needs_this_cover:
-                    self._schedule_animation_upgrade(key)
-                    if self.matrix_enabled and not ready_outputs:
-                        self._set_status(self._matrix_wait_status())
-                    else:
-                        self._set_status("Playing — artwork unchanged")
-                    return
+                if title and artist and not self._is_video_media(state):
+                    ready, image_bytes = self._cached_missing_cover(
+                        title, artist, state.attributes.get("media_album_name"),
+                        "Searching online for a missing cover",
+                    )
+                    if not ready:
+                        return None
+                    self._schedule_artwork_retry()
+                    if image_bytes:
+                        online_artwork_by_source[source_entity] = image_bytes
+                        scan.playing_with_art.append((source_entity, state, ()))
+                else:
+                    self._online_artwork_lookup.release_current_track()
+        return online_artwork_by_source
+
+    async def _async_continue_session_without_art(
+        self, source_ids: list[str], playing_without_art: list, ready_outputs: list[MatrixOutput]
+    ) -> bool:
+        """A source of this session plays a track without a cover. True when that is handled."""
+        selected_candidate = first_priority_candidate(
+            source_ids, [(entity, state) for entity, state, _url in playing_without_art]
+        )
+        if selected_candidate is None or not self._session_has_artwork_for(selected_candidate[1]):
+            return False
+        source_entity, state = selected_candidate
+        self._last_source_entity = source_entity
+        self._current_title = state.attributes.get("media_title")
+        self._current_artist = state.attributes.get("media_artist")
+        continuation = self.no_art_during_session_behavior
+        if continuation == "keep_previous":
+            self._set_status(
+                "Playing without cover art — keeping the current scene"
+                if self._last_key is not None and self._last_key[0] == "no_art"
+                else "Playing without cover art — keeping the previous artwork"
+            )
+            return True
+        key = NoArtKey(
+            "no_art", source_entity, self._current_title, self._current_artist,
+            continuation, self.no_art_color, self.no_art_brightness,
+            "during_session",
+        )
+        await self._async_apply_no_art_scene(
+            source_entity, key, ready_outputs, behavior=continuation
+        )
+        return True
+
+    def _keep_previous_cover_while_waiting(
+        self, source_ids: list[str], preferred_source: SourceCandidate | None,
+        online_artwork_by_source: dict[str, bytes],
+    ) -> bool:
+        """Preserve the previous cover through brief gaps. True when it stays.
+
+        Stickiness never defeats a higher-priority source becoming eligible.
+        """
+        if not (self._last_source_entity and self._last_source_entity in source_ids):
+            return False
+        current_source_state = self.hass.states.get(self._last_source_entity)
+        if not (
+            current_source_state
+            and current_source_state.state in ("playing", "buffering")
+            and self._is_music_activity(current_source_state)
+        ):
+            return False
+        current_source_url = self._artwork_url(current_source_state)
+        current_index = source_ids.index(self._last_source_entity)
+        preferred_index = (
+            source_ids.index(preferred_source.entity_id)
+            if preferred_source is not None else None
+        )
+        if (
+            current_source_state.state == "buffering"
+            or (
+                not current_source_url
+                and self._last_source_entity not in online_artwork_by_source
+                and self.no_art_behavior == "wait"
+            )
+        ) and (
+            preferred_index is None or preferred_index >= current_index
+        ):
+            self._set_status(
+                f"Waiting for artwork from {self._last_source_entity}; keeping previous cover"
+            )
+            return True
+        return False
+
+    async def _async_start_without_art(
+        self, source_ids: list[str], playing_without_art: list,
+        ready_outputs: list[MatrixOutput], force: bool,
+    ) -> None:
+        """Music without a cover and nothing to wait for: the fallback scene."""
+        selected_candidate = first_priority_candidate(
+            source_ids, [(entity, state) for entity, state, _url in playing_without_art]
+        )
+        if selected_candidate is None:
+            self._set_status("Waiting for playback")
+            return
+        source_entity, state = selected_candidate
+        self._last_source_entity = source_entity
+        self._current_title = state.attributes.get("media_title")
+        self._current_artist = state.attributes.get("media_artist")
+        key = NoArtKey(
+            "no_art", source_entity, self._current_title, self._current_artist,
+            self.no_art_behavior, self.no_art_color, self.no_art_brightness,
+            "start",
+        )
+        matrix_needs_fallback = any(
+            output.last_matrix_key != key for output in ready_outputs
+        )
+        theme_needs_fallback = any(
+            self._theme_last_key.get(entity_id) != key
+            and (light_state := self.hass.states.get(entity_id)) is not None
+            and light_state.state not in ("unknown", "unavailable")
+            and (light_state.state == "on" or self.theme_lights_turn_on)
+            for entity_id in self.theme_light_entities
+        )
+        if not force and key == self._last_key and not matrix_needs_fallback and not theme_needs_fallback:
+            self._set_status("Playing — fallback scene unchanged")
+            return
+        await self._async_apply_no_art_scene(
+            source_entity, key, ready_outputs
+        )
+
+    def _pick_track(
+        self, source_ids: list[str], playing_with_art: list,
+        online_artwork_by_source: dict[str, bytes], ready_outputs: list[MatrixOutput], force: bool,
+    ) -> PickedArtwork | None:
+        """The highest-priority player with a cover, unless it is already shown everywhere."""
+        selected_candidate = first_priority_candidate(
+            source_ids, [(entity, (state, urls)) for entity, state, urls in playing_with_art]
+        )
+        if selected_candidate is None:
+            self._set_status("Waiting for playback")
+            return None
+        source_entity, (state, selected_urls) = selected_candidate
+        self._last_source_entity = source_entity
+        self._current_title = state.attributes.get("media_title")
+        self._current_artist = (
+            state.attributes.get("media_artist")
+            or state.attributes.get("media_album_artist")
+        )
+        self._online_artwork_lookup.observe_track(
+            self._current_title, self._current_artist,
+            state.attributes.get("media_album_name"),
+        )
+        self._animated_artwork_lookup.observe_track(
+            self._current_title, self._current_artist,
+            state.attributes.get("media_album_name"),
+        )
+        key = TrackKey(
+            "track", source_entity, state.attributes.get("media_title"),
+            self._current_artist, selected_urls,
+            str(state.attributes.get("media_content_type") or ""),
+            str(state.attributes.get("source") or ""),
+            str(state.attributes.get("soundtouchplus_source") or ""),
+            str(state.attributes.get("app_name") or ""),
+            str(state.attributes.get("media_album_name") or ""),
+            not selected_urls and source_entity in online_artwork_by_source,
+            self._artwork_provider_revision,
+        )
+        matrix_needs_this_cover = any(output.last_matrix_key != key for output in ready_outputs)
+        deferred_theme = (self._session_journal or {}).get("deferred_theme_restores", {})
+        theme_needs_this_cover = any(
+            entity_id not in deferred_theme
+            and not self._entity_in_recovery_cooldown(entity_id)
+            and self._theme_last_key.get(entity_id) != key
+            and (light_state := self.hass.states.get(entity_id)) is not None
+            and light_state.state not in ("unknown", "unavailable")
+            and (light_state.state == "on" or self.theme_lights_turn_on)
+            for entity_id in self.theme_light_entities
+        )
+        if not force and key == self._last_key and not matrix_needs_this_cover and not theme_needs_this_cover:
+            self._schedule_animation_upgrade(key)
+            if self.matrix_enabled and not ready_outputs:
+                self._set_status(self._matrix_wait_status())
             else:
-                music_buffering = any(
-                    state and state.state == "buffering"
-                    and self._is_music_activity(state)
-                    for state in map(self.hass.states.get, source_ids)
+                self._set_status("Playing — artwork unchanged")
+            return None
+        return PickedArtwork(source_entity, state, selected_urls, key, online_artwork_by_source)
+
+    def _set_waiting_status(self, source_ids: list[str], scan: SourceScan) -> None:
+        """Nothing with a cover is playing: say what the integration is waiting for."""
+        music_buffering = any(
+            state and state.state == "buffering"
+            and self._is_music_activity(state)
+            for state in map(self.hass.states.get, source_ids)
+        )
+        if scan.playing_without_art or music_buffering:
+            waiting_source = next((item for item in source_ids if (
+                (st := self.hass.states.get(item)) is not None
+                and st.state in ("playing", "buffering")
+                and self._is_music_activity(st)
+            )), None)
+            self._set_status(
+                f"Waiting for artwork from {waiting_source}" if waiting_source else "Waiting for artwork"
+            )
+            return
+        if scan.ignored_inputs:
+            source_name = scan.ignored_inputs[0][1].attributes.get(
+                "friendly_name", scan.ignored_inputs[0][0]
+            )
+            self._set_status(
+                f"Ignoring configured input from {source_name} — waiting for music"
+            )
+            return
+        if scan.unrecognized_no_art_sources:
+            unrecognized_state = scan.unrecognized_no_art_sources[0][1]
+            source_name = unrecognized_state.attributes.get(
+                "friendly_name", scan.unrecognized_no_art_sources[0][0]
+            )
+            if (
+                self._is_video_media(unrecognized_state)
+                and not self._has_music_metadata(unrecognized_state)
+                and self._has_artwork(unrecognized_state)
+            ):
+                status = f"Video media ignored from {source_name} — waiting for music metadata"
+            elif (
+                self._is_video_media(unrecognized_state)
+                and self._has_music_metadata(unrecognized_state)
+                and not self._has_artwork(unrecognized_state)
+            ):
+                status = (
+                    f"Video source has track details but no cover art — "
+                    f"waiting to confirm music from {source_name}"
                 )
-                if playing_without_art or music_buffering:
-                    waiting_source = next((item for item in source_ids if (
-                        (st := self.hass.states.get(item)) is not None
-                        and st.state in ("playing", "buffering")
-                        and self._is_music_activity(st)
-                    )), None)
-                    self._set_status(
-                        f"Waiting for artwork from {waiting_source}" if waiting_source else "Waiting for artwork"
-                    )
-                    return
-                if ignored_inputs:
-                    source_name = ignored_inputs[0][1].attributes.get(
-                        "friendly_name", ignored_inputs[0][0]
-                    )
-                    self._set_status(
-                        f"Ignoring configured input from {source_name} — waiting for music"
-                    )
-                    return
-                if unrecognized_no_art_sources:
-                    unrecognized_state = unrecognized_no_art_sources[0][1]
-                    source_name = unrecognized_state.attributes.get(
-                        "friendly_name", unrecognized_no_art_sources[0][0]
-                    )
-                    if (
-                        self._is_video_media(unrecognized_state)
-                        and not self._has_music_metadata(unrecognized_state)
-                        and self._has_artwork(unrecognized_state)
-                    ):
-                        status = f"Video media ignored from {source_name} — waiting for music metadata"
-                    elif (
-                        self._is_video_media(unrecognized_state)
-                        and self._has_music_metadata(unrecognized_state)
-                        and not self._has_artwork(unrecognized_state)
-                    ):
-                        status = (
-                            f"Video source has track details but no cover art — "
-                            f"waiting to confirm music from {source_name}"
-                        )
-                    else:
-                        status = f"Waiting for music metadata or cover art from {source_name}"
-                    self._set_status(status)
-                    return
-                if paused_present:
-                    self._set_status("Playback paused — keeping current artwork")
-                    return
-                self._set_status("Waiting for playback")
+            else:
+                status = f"Waiting for music metadata or cover art from {source_name}"
+            self._set_status(status)
+            return
+        if scan.paused_present:
+            self._set_status("Playback paused — keeping current artwork")
+            return
+        self._set_status("Waiting for playback")
+
+    async def _async_show_artwork(
+        self, picked: PickedArtwork, ready_outputs: list[MatrixOutput], force: bool
+    ) -> None:
+        """Load the picked cover, then put it on the matrices and theme lights."""
+        source_entity, key = picked.source_entity, picked.key
+        try:
+            self._set_status(
+                f"Loading online cover for {source_entity}"
+                if source_entity in picked.online_artwork_by_source
+                else f"Loading artwork from {source_entity}"
+            )
+            if ready_outputs:
+                await self._async_detect_resolution()
+            loaded = await self._async_prepare_picked_artwork(picked)
+            if loaded is None:
+                return
+            image_bytes, theme_palette = loaded
+            if not await self._async_open_session_for(picked, ready_outputs):
                 return
 
-            try:
-                self._set_status(
-                    f"Loading online cover for {source_entity}"
-                    if source_entity in online_artwork_by_source
-                    else f"Loading artwork from {source_entity}"
-                )
-                if ready_outputs:
-                    await self._async_detect_resolution()
-                loaded = await self._async_load_artwork(
-                    key, state, source_entity, selected_urls, online_artwork_by_source
-                )
-                if loaded is None:
-                    return
-                image_bytes, image_provider, image_match, image_is_animation_upgrade = loaded
-                prepared = self._artwork_data
-                if (
-                    key != self._artwork_source_key or prepared is None
-                    or self._artwork_prepared_animations != self.animated_artwork_enabled
-                ):
-                    prepared = await self.hass.async_add_executor_job(
-                        prepare_artwork_data, image_bytes, self.animated_artwork_enabled,
-                        max(8, min(16, len(self.theme_light_entities))),
-                    )
-                theme_palette = list(prepared.palette)
+            # A failed snapshot protects only that matrix; healthy outputs and
+            # room lighting continue independently.
+            ready_outputs = [output for output in ready_outputs if output.snapshot is not None]
+            if not ready_outputs:
+                await self._async_show_on_theme_lights_only(key, theme_palette)
+                return
+            await self._async_show_on_outputs(image_bytes, theme_palette, key, ready_outputs, force)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, RuntimeError, OSError) as err:
+            safe_error = _safe_error_text(err)
+            _LOGGER.warning("Album-art update failed: %s", safe_error)
+            self._set_status("Artwork update failed", safe_error)
+            self._schedule_failure_retry()
 
-                if not self._candidate_is_current(key):
-                    _LOGGER.debug("Discarding album art because the source changed during fetch")
-                    self._schedule_update()
-                    return
-                self._last_theme_palette = list(theme_palette)
-                self._artwork_source_bytes = image_bytes
-                self._artwork_source_key = key
-                self._artwork_metadata = {
-                    "source_entity_id": source_entity,
-                    "media_title": state.attributes.get("media_title"),
-                    "media_artist": state.attributes.get("media_artist") or state.attributes.get("media_album_artist"),
-                    "media_album_name": state.attributes.get("media_album_name"),
-                    "artwork_provider": image_provider,
-                    "artwork_match": image_match,
-                    "artwork_match_description": self._describe_artwork(
-                        image_provider, state, image_match
-                    ),
-                    "is_animation_upgrade": image_is_animation_upgrade,
-                    "is_fallback": False,
-                }
-                self._store_prepared_artwork(prepared)
-                if image_provider == "player":
-                    self._player_artwork = PlayerArtwork(
-                        TrackKey(*key), image_bytes, prepared, dict(self._artwork_metadata)
-                    )
-                elif self._player_artwork is not None and self._player_artwork.key != key:
-                    self._player_artwork = None
+    async def _async_prepare_picked_artwork(self, picked: PickedArtwork) -> tuple[bytes, list] | None:
+        """The cover's bytes and palette, kept as the current artwork; None when it can't be used now."""
+        source_entity, state, key = picked.source_entity, picked.state, picked.key
+        loaded = await self._async_load_artwork(
+            key, state, source_entity, picked.selected_urls, picked.online_artwork_by_source
+        )
+        if loaded is None:
+            return None
+        image_bytes, image_provider, image_match, image_is_animation_upgrade = loaded
+        prepared = self._artwork_data
+        if (
+            key != self._artwork_source_key or prepared is None
+            or self._artwork_prepared_animations != self.animated_artwork_enabled
+        ):
+            prepared = await self.hass.async_add_executor_job(
+                prepare_artwork_data, image_bytes, self.animated_artwork_enabled,
+                max(8, min(16, len(self.theme_light_entities))),
+            )
+        theme_palette = list(prepared.palette)
 
-                session_was_active = self._session_active
-                if key[0] == "track" and not self._session_active:
-                    if not await self._async_begin_session():
-                        return
-                elif key[0] == "track" and session_was_active:
-                    # A WLED target can be unavailable during session start and
-                    # return later. Retry its per-output snapshot before writing
-                    # to it so restoration remains safe for every matrix.
-                    missing_snapshots = [output for output in ready_outputs if output.snapshot is None]
-                    if missing_snapshots:
-                        await asyncio.gather(
-                            *(self._async_snapshot_matrix_output(output) for output in missing_snapshots),
-                            return_exceptions=True,
-                        )
-                        if not await self._async_refresh_session_journal():
-                            self._set_status("Could not safely save matrix state — update skipped")
-                            return
-                if key[0] == "track":
-                    self._session_had_artwork = True
-                    self._session_artwork_sources.add(source_entity)
-                    self._session_artwork_context[source_entity] = {
-                        attribute: str(state.attributes.get(attribute) or "")
-                        for attribute in (
-                            "source", "soundtouchplus_source", "app_name",
-                            "media_content_type", "media_title",
-                        )
-                    }
-                    self._schedule_animation_upgrade(key)
+        if not self._candidate_is_current(key):
+            _LOGGER.debug("Discarding album art because the source changed during fetch")
+            self._schedule_update()
+            return None
+        self._last_theme_palette = list(theme_palette)
+        self._artwork_source_bytes = image_bytes
+        self._artwork_source_key = key
+        self._artwork_metadata = {
+            "source_entity_id": source_entity,
+            "media_title": state.attributes.get("media_title"),
+            "media_artist": state.attributes.get("media_artist") or state.attributes.get("media_album_artist"),
+            "media_album_name": state.attributes.get("media_album_name"),
+            "artwork_provider": image_provider,
+            "artwork_match": image_match,
+            "artwork_match_description": self._describe_artwork(
+                image_provider, state, image_match
+            ),
+            "is_animation_upgrade": image_is_animation_upgrade,
+            "is_fallback": False,
+        }
+        self._store_prepared_artwork(prepared)
+        if image_provider == "player":
+            self._player_artwork = PlayerArtwork(
+                TrackKey(*key), image_bytes, prepared, dict(self._artwork_metadata)
+            )
+        elif self._player_artwork is not None and self._player_artwork.key != key:
+            self._player_artwork = None
+        return image_bytes, theme_palette
 
-                # A failed snapshot protects only that matrix; healthy outputs and
-                # room lighting continue independently.
-                ready_outputs = [output for output in ready_outputs if output.snapshot is not None]
-                if not ready_outputs:
-                    theme_ok = True
-                    if key[0] == "track":
-                        previous_key = self._last_key
-                        restore_fallback_brightness, restore_no_art_power = (
-                            self._leaving_no_art_scene(previous_key)
-                        )
-                        theme_result = await self._async_update_theme_lights(
-                            theme_palette, key,
-                            restore_saved_brightness=restore_fallback_brightness,
-                            restore_previously_on=restore_no_art_power,
-                        )
-                        theme_ok = theme_result is not False
-                    self._last_key = key
-                    self._last_success_at = datetime.now().astimezone().isoformat()
-                    if self.matrix_enabled:
-                        status = self._matrix_wait_status()
-                        if not theme_ok:
-                            status += "; theme-light update incomplete — see diagnostics"
-                    elif self.theme_light_entities:
-                        status = (
-                            "Theme-light update incomplete — check diagnostics"
-                            if not theme_ok else "Playing — theme lights updated"
-                        )
-                    else:
-                        status = "Playing — artwork and colors available in Home Assistant"
-                    self._set_status(status)
-                    return
-
-                async def update_theme() -> bool | None:
-                    if key[0] == "track" and self.theme_light_entities:
-                        # When the matrix explicitly fades through black between covers,
-                        # optionally fade decorative lights down in parallel, then apply
-                        # the new album palette after their black transition completes.
-                        previous_key = self._last_key
-                        if (
-                            self.fade_to_black
-                            and self.fade_theme_lights_with_matrix
-                            and previous_key is not None
-                            and previous_key != key
-                        ):
-                            await self._async_fade_theme_lights_to_black()
-                        restore_fallback_brightness, restore_no_art_power = (
-                            self._leaving_no_art_scene(previous_key)
-                        )
-                        return await self._async_update_theme_lights(
-                            theme_palette, key,
-                            restore_saved_brightness=restore_fallback_brightness,
-                            restore_previously_on=restore_no_art_power,
-                        )
-                    return None
-
-                results = await asyncio.gather(
-                    *(self._async_update_matrix_output(output, image_bytes, key, force)
-                      for output in ready_outputs),
-                    update_theme(),
+    async def _async_open_session_for(self, picked: PickedArtwork, ready_outputs: list[MatrixOutput]) -> bool:
+        """Start the listening session, or make sure every matrix has a snapshot. False to stop here."""
+        source_entity, state, key = picked.source_entity, picked.state, picked.key
+        session_was_active = self._session_active
+        if key[0] == "track" and not self._session_active:
+            if not await self._async_begin_session():
+                return False
+        elif key[0] == "track" and session_was_active:
+            # A WLED target can be unavailable during session start and
+            # return later. Retry its per-output snapshot before writing
+            # to it so restoration remains safe for every matrix.
+            missing_snapshots = [output for output in ready_outputs if output.snapshot is None]
+            if missing_snapshots:
+                await asyncio.gather(
+                    *(self._async_snapshot_matrix_output(output) for output in missing_snapshots),
                     return_exceptions=True,
                 )
-                matrix_results = results[:-1]
-                theme_result = results[-1]
-                theme_error = (
-                    _safe_error_text(theme_result) if isinstance(theme_result, Exception)
-                    else ("One or more theme lights failed; see per-light diagnostics"
-                          if theme_result is False else None)
+                if not await self._async_refresh_session_journal():
+                    self._set_status("Could not safely save matrix state — update skipped")
+                    return False
+        if key[0] == "track":
+            self._session_had_artwork = True
+            self._session_artwork_sources.add(source_entity)
+            self._session_artwork_context[source_entity] = {
+                attribute: str(state.attributes.get(attribute) or "")
+                for attribute in (
+                    "source", "soundtouchplus_source", "app_name",
+                    "media_content_type", "media_title",
                 )
-                if theme_error:
-                    _LOGGER.warning("Theme-light update failed: %s", theme_error)
-                updated = sum(result == "updated" for result in matrix_results)
-                unchanged = sum(result == "unchanged" for result in matrix_results)
-                failures = self._record_matrix_results(ready_outputs, matrix_results)
-                stale = any(result == "stale" for result in matrix_results)
-                self._last_key = key
-                self._last_success_at = datetime.now().astimezone().isoformat()
-                self._last_filename = self.matrix_outputs[0].last_filename if self.matrix_outputs else None
+            }
+            self._schedule_animation_upgrade(key)
+        return True
 
-                if stale:
-                    self._schedule_update()
-                elif failures or theme_error:
-                    detail_parts = [f"{entity}: {message}" for entity, message in failures]
-                    if theme_error:
-                        detail_parts.append(f"theme lights: {theme_error}")
-                    detail = "; ".join(detail_parts)[:450]
-                    self._set_status(
-                        "Artwork update incomplete — check diagnostics" if self.matrix_outputs
-                        else "Theme-light update failed — check diagnostics",
-                        detail,
-                    )
-                    self._schedule_failure_retry()
-                elif updated:
-                    self._set_status("Playing — album art updated")
-                elif unchanged:
-                    self._set_status("Playing — artwork unchanged")
-                elif matrix_results and all(result == "skipped" for result in matrix_results):
-                    self._set_status(self._matrix_wait_status())
-                else:
-                    self._set_status("Artwork update skipped — waiting for matrix/source readiness")
-            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, RuntimeError, OSError) as err:
-                safe_error = _safe_error_text(err)
-                _LOGGER.warning("Album-art update failed: %s", safe_error)
-                self._set_status("Artwork update failed", safe_error)
-                self._schedule_failure_retry()
+    async def _async_show_on_theme_lights_only(self, key, theme_palette: list) -> None:
+        """No matrix can take it: theme lights and Home Assistant's own artwork only."""
+        theme_ok = True
+        if key[0] == "track":
+            previous_key = self._last_key
+            restore_fallback_brightness, restore_no_art_power = (
+                self._leaving_no_art_scene(previous_key)
+            )
+            theme_result = await self._async_update_theme_lights(
+                theme_palette, key,
+                restore_saved_brightness=restore_fallback_brightness,
+                restore_previously_on=restore_no_art_power,
+            )
+            theme_ok = theme_result is not False
+        self._last_key = key
+        self._last_success_at = datetime.now().astimezone().isoformat()
+        if self.matrix_enabled:
+            status = self._matrix_wait_status()
+            if not theme_ok:
+                status += "; theme-light update incomplete — see diagnostics"
+        elif self.theme_light_entities:
+            status = (
+                "Theme-light update incomplete — check diagnostics"
+                if not theme_ok else "Playing — theme lights updated"
+            )
+        else:
+            status = "Playing — artwork and colors available in Home Assistant"
+        self._set_status(status)
+
+    async def _async_show_on_outputs(
+        self, image_bytes: bytes, theme_palette: list, key,
+        ready_outputs: list[MatrixOutput], force: bool,
+    ) -> None:
+        """Every ready matrix and the theme lights at once, then one status for the lot."""
+        async def update_theme() -> bool | None:
+            if key[0] == "track" and self.theme_light_entities:
+                # When the matrix explicitly fades through black between covers,
+                # optionally fade decorative lights down in parallel, then apply
+                # the new album palette after their black transition completes.
+                previous_key = self._last_key
+                if (
+                    self.fade_to_black
+                    and self.fade_theme_lights_with_matrix
+                    and previous_key is not None
+                    and previous_key != key
+                ):
+                    await self._async_fade_theme_lights_to_black()
+                restore_fallback_brightness, restore_no_art_power = (
+                    self._leaving_no_art_scene(previous_key)
+                )
+                return await self._async_update_theme_lights(
+                    theme_palette, key,
+                    restore_saved_brightness=restore_fallback_brightness,
+                    restore_previously_on=restore_no_art_power,
+                )
+            return None
+
+        results = await asyncio.gather(
+            *(self._async_update_matrix_output(output, image_bytes, key, force)
+              for output in ready_outputs),
+            update_theme(),
+            return_exceptions=True,
+        )
+        matrix_results = results[:-1]
+        theme_result = results[-1]
+        theme_error = (
+            _safe_error_text(theme_result) if isinstance(theme_result, Exception)
+            else ("One or more theme lights failed; see per-light diagnostics"
+                  if theme_result is False else None)
+        )
+        if theme_error:
+            _LOGGER.warning("Theme-light update failed: %s", theme_error)
+        updated = sum(result == "updated" for result in matrix_results)
+        unchanged = sum(result == "unchanged" for result in matrix_results)
+        failures = self._record_matrix_results(ready_outputs, matrix_results)
+        stale = any(result == "stale" for result in matrix_results)
+        self._last_key = key
+        self._last_success_at = datetime.now().astimezone().isoformat()
+        self._last_filename = self.matrix_outputs[0].last_filename if self.matrix_outputs else None
+
+        if stale:
+            self._schedule_update()
+        elif failures or theme_error:
+            detail_parts = [f"{entity}: {message}" for entity, message in failures]
+            if theme_error:
+                detail_parts.append(f"theme lights: {theme_error}")
+            detail = "; ".join(detail_parts)[:450]
+            self._set_status(
+                "Artwork update incomplete — check diagnostics" if self.matrix_outputs
+                else "Theme-light update failed — check diagnostics",
+                detail,
+            )
+            self._schedule_failure_retry()
+        elif updated:
+            self._set_status("Playing — album art updated")
+        elif unchanged:
+            self._set_status("Playing — artwork unchanged")
+        elif matrix_results and all(result == "skipped" for result in matrix_results):
+            self._set_status(self._matrix_wait_status())
+        else:
+            self._set_status("Artwork update skipped — waiting for matrix/source readiness")
 
     async def _async_load_artwork(
         self, key, state, source_entity: str, selected_urls, online_artwork_by_source: dict
