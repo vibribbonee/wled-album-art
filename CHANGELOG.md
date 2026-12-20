@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.2 — New icon
+
+- New icon: the album cover on an LED matrix, with its colours lighting the room.
+
 ## 0.18.1 — Shorter texts
 
 - Shorter texts in setup and **Configure**: each field says what it does in one line.
