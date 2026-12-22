@@ -18,7 +18,8 @@
       "target_already_configured": "Another entry already uses this light."
     },
     "abort": {
-      "already_configured": "This WLED matrix is already set up."
+      "already_configured": "This WLED matrix is already set up.",
+      "no_player": "Add a media player first, such as a speaker."
     }
   },
   "options": {

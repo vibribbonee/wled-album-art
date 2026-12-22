@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.5 — First setup
+
+- Without a media player, setup says to add one instead of showing a form you can't fill in.
+- With one player, it is already picked.
+
 ## 0.18.4 — Shorter texts
 
 - Setup, Configure and entity names cut to a few words each.

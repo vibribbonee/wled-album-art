@@ -270,7 +270,12 @@ class WLEDAlbumArtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 title = f"Music lighting → {source}"
             return self.async_create_entry(title=title, data=normalized)
 
-        return self.async_show_form(step_id="user", data_schema=self._schema())
+        players = self.hass.states.async_entity_ids("media_player")
+        if not players:
+            return self.async_abort(reason="no_player")
+        # With one player there is nothing to choose.
+        start = {CONF_SOURCE_ENTITY: players[0]} if len(players) == 1 else None
+        return self.async_show_form(step_id="user", data_schema=self._schema(start))
 
     @staticmethod
     def _schema(current=None):
