@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.8 — Version number
+
+- The version it reports to artwork services matches the release again.
+
 ## 0.18.7 — Automatic control stays off
 
 - Automatic control keeps its on/off setting across restarts. Before, a restart switched it back on, also at night.
