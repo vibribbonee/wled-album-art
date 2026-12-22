@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.4 — Shorter texts
+
+- Setup, Configure and entity names cut to a few words each.
+- The Status sensor shows a short state; the full line stays in its `full_status` attribute.
+
 ## 0.18.3 — README
 
 - Shorter README with a picture.

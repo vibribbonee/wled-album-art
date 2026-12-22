@@ -76,3 +76,12 @@ def test_empty_single_target_means_theme_only_not_legacy_fallback() -> None:
         {"target_entity": ""},
         {"target_entity": "light.legacy"},
     ) == []
+
+
+def test_status_sensor_shows_only_the_headline() -> None:
+    from custom_components.wled_album_art.sensor import status_headline
+
+    assert status_headline("Playing on Bedroom Speaker — album art updated") == "Playing on Bedroom Speaker"
+    assert status_headline("Waiting for artwork from media_player.x; keeping previous cover") == "Waiting for artwork from media_player.x"
+    assert status_headline("Matrix artwork enabled") == "Matrix artwork enabled"
+    assert len(status_headline("x" * 400)) == 255

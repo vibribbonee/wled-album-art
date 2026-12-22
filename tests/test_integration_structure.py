@@ -53,8 +53,8 @@ def test_release_uses_one_matrix_per_entry_and_supports_theme_only_mode() -> Non
     component = COMPONENT_DIR
     strings = json.loads((component / "strings.json").read_text())
     assert "one wled matrix" in strings["config"]["step"]["user"]["description"].lower()
-    assert "leave the matrix empty" in strings["config"]["step"]["user"]["description"].lower()
-    assert "next screen" in strings["options"]["step"]["init"]["description"].lower()
+    assert "or none" in strings["config"]["step"]["user"]["description"].lower()
+    assert "next page" in strings["options"]["step"]["init"]["description"].lower()
     assert "matrix" in strings["options"]["step"]["tuning"]["description"].lower()
     config_flow_source = (COMPONENT_DIR / "config_flow.py").read_text()
     assert "CONF_TARGET_ENTITIES" in config_flow_source  # legacy migration compatibility
@@ -233,7 +233,7 @@ def test_warmup_help_text_applies_to_all_configured_outputs() -> None:
 
     strings = json.loads((COMPONENT_DIR / "strings.json").read_text())
     help_text = strings["options"]["step"]["init"]["data_description"]["device_warmup_delay_seconds"]
-    assert "any light or matrix" in help_text.lower()
+    assert "a light turns on" in help_text.lower()
     assert "led curtain" not in help_text.lower()
     assert "wi-fi" not in help_text.lower()
 
@@ -264,7 +264,7 @@ def test_strings_and_english_translation_stay_in_sync() -> None:
     translation = json.loads((component / "translations" / "en.json").read_text())
     assert strings == translation
     help_text = translation["options"]["step"]["init"]["data_description"]["device_warmup_delay_seconds"]
-    assert "any light or matrix" in help_text.lower()
+    assert "a light turns on" in help_text.lower()
 
 
 def test_device_health_sensor_is_event_driven_and_reports_each_output() -> None:
@@ -282,7 +282,6 @@ def test_source_priority_help_explains_order() -> None:
 
     strings = json.loads((COMPONENT_DIR / "strings.json").read_text())
     description = strings["options"]["step"]["init"]["data_description"]["source_entities"].lower()
-    assert "in order" in description
     assert "first" in description
     translation = json.loads((COMPONENT_DIR / "translations" / "en.json").read_text())
     assert strings == translation
@@ -300,7 +299,7 @@ def test_options_panel_explains_post_setup_tuning() -> None:
     strings = json.loads((COMPONENT_DIR / "strings.json").read_text())
     options = strings["options"]["step"]["init"]
     description = options["description"].lower()
-    assert "next screen" in description
+    assert "next page" in description
     field_help = strings["options"]["step"]["tuning"]["data_description"]
     assert "transition_style" in field_help
     assert "theme_color_mode" in field_help
@@ -507,3 +506,19 @@ def test_manifest_version_matches_user_agent_constant():
     assert "github.com/vibribbonee/wled-album-art" in const.USER_AGENT
     for module in ("online_artwork.py", "catalog_artwork.py"):
         assert "_USER_AGENT =" not in (component / module).read_text()
+
+
+def test_form_and_entity_texts_stay_short() -> None:
+    import json
+
+    strings = json.loads((COMPONENT_DIR / "strings.json").read_text())
+
+    def walk(node, path=""):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield from walk(value, f"{path}.{key}")
+        elif isinstance(node, str):
+            yield path, node
+
+    long = [(p, len(v)) for p, v in walk(strings) if len(v) > 75 and not p.startswith(".issues")]
+    assert not long

@@ -36,6 +36,13 @@ async def async_setup_entry(
     ])
 
 
+def status_headline(status: str) -> str:
+    """The short part of a status line; the rest stays in the full_status attribute."""
+    for separator in (" — ", "; "):
+        status = status.split(separator, 1)[0]
+    return status.strip()[:255]
+
+
 class WLEDAlbumArtStatusSensor(SensorEntity):
     """Expose current playback and output status, with compact diagnostics."""
 
@@ -53,7 +60,7 @@ class WLEDAlbumArtStatusSensor(SensorEntity):
 
     @property
     def native_value(self) -> str:
-        return self._manager.status[:255]
+        return status_headline(self._manager.status)
 
     @property
     def extra_state_attributes(self) -> dict:

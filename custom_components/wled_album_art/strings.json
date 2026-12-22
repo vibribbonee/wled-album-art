@@ -3,174 +3,170 @@
     "step": {
       "user": {
         "title": "Music Artwork Lighting",
-        "description": "Pick one WLED matrix, or leave the matrix empty to only color room lights. Set the full player order later under Configure.",
+        "description": "Pick one WLED matrix, or none to only color room lights.",
         "data": {
-          "source_entity": "Initial media player",
-          "wled_pin": "Optional WLED configuration PIN",
-          "target_entity": "Optional WLED matrix light (leave empty for theme-light-only mode)"
+          "source_entity": "Media player",
+          "wled_pin": "WLED PIN (if set)",
+          "target_entity": "WLED matrix (optional)"
         }
       }
     },
     "error": {
-      "target_not_wled": "Select a light entity created by the Home Assistant WLED integration.",
-      "wled_config_missing": "Could not find the WLED device configuration for that light.",
-      "source_missing": "The selected media player entity does not exist.",
-      "target_already_configured": "Another Music Artwork Lighting entry already uses this light."
+      "target_not_wled": "Pick a light from the WLED integration.",
+      "wled_config_missing": "Can't find that light's WLED device.",
+      "source_missing": "That media player doesn't exist.",
+      "target_already_configured": "Another entry already uses this light."
     },
     "abort": {
-      "already_configured": "This WLED target is already configured."
+      "already_configured": "This WLED matrix is already set up."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Playback and outputs",
-        "description": "Players and lights for this entry. Tuning follows on the next screen.",
+        "description": "Players and lights. Tuning is on the next page.",
         "sections": {
           "playback": {
             "name": "Playback",
-            "description": "Choose players in priority order and how long their metadata should settle before changing artwork."
+            "description": "Players, in priority order."
           },
           "outputs": {
             "name": "Outputs",
-            "description": "Choose one WLED matrix, optional room lights, and the device warm-up delay."
+            "description": "The matrix and room lights."
           }
         },
         "data": {
-          "wled_pin": "WLED configuration PIN for this matrix (if required)",
-          "target_entity": "WLED matrix light (optional; clear for theme-light-only mode)",
-          "theme_light_entities": "Theme lights (use album-cover colors; optional)",
-          "source_entities": "Media players (ordered priority; optional)",
-          "source_stabilization": "Wait for player metadata to settle before switching artwork (seconds)",
-          "device_warmup_delay_seconds": "Wait after a light or matrix powers on or reconnects before sending commands (seconds)"
+          "wled_pin": "WLED PIN (if set)",
+          "target_entity": "WLED matrix (optional)",
+          "theme_light_entities": "Room lights (optional)",
+          "source_entities": "Media players",
+          "source_stabilization": "Settle time (seconds)",
+          "device_warmup_delay_seconds": "Warm-up time (seconds)"
         },
         "data_description": {
-          "device_warmup_delay_seconds": "Wait after any light or matrix powers on or reconnects.",
-          "source_entities": "In order: the first player that's playing wins.",
-          "source_stabilization": "Wait for the player's song info to settle before switching.",
-          "target_entity": "Clear to run without a matrix.",
-          "theme_light_entities": "Room lights to color from the cover. Not the matrix."
+          "device_warmup_delay_seconds": "Wait after a light turns on or reconnects.",
+          "source_entities": "The first one playing wins.",
+          "source_stabilization": "Wait for song info to settle.",
+          "target_entity": "Empty: no matrix.",
+          "theme_light_entities": "Colored from the cover."
         }
       },
       "tuning": {
-        "title": "Lighting and session behavior",
-        "description": "Matrix and room-light settings show only when that output is selected.",
+        "title": "Lighting and sessions",
+        "description": "Only for the matrix and lights you picked.",
         "sections": {
           "artwork": {
             "name": "Artwork",
-            "description": "Cover search, API keys and animation."
+            "description": "Cover search, API keys, animation."
           },
           "matrix": {
             "name": "Matrix display",
-            "description": "Artwork sizing, transitions, and WLED behavior."
+            "description": "Sizing, transitions, WLED."
           },
           "room_lighting": {
             "name": "Room lighting",
-            "description": "How the album cover colors are applied to your selected lights."
+            "description": "How cover colors go to your lights."
           },
           "session_end": {
             "name": "When playback ends",
-            "description": "Choose whether a paused session eventually ends, how long to wait, and what happens to the lights."
+            "description": "When a session ends and what the lights do."
           },
           "power": {
             "name": "Automatic power",
-            "description": "Choose which selected lights the integration may turn on when music starts."
+            "description": "What may turn on when music starts."
           },
           "no_art": {
             "name": "When cover art is missing",
-            "description": "Choose what to do when audio starts without cover art and when a session that showed art loses it."
+            "description": "Songs without a cover."
           },
           "source_filter": {
             "name": "Ignored player inputs",
-            "description": "Skip inputs such as a TV input."
+            "description": "Skip inputs such as a TV."
           }
         },
         "data": {
           "animated_artwork": "Animated artwork",
-          "end_grace_seconds": "Wait before ending the session after playback stops or pauses (seconds)",
-          "filename": "GIF filename prefix on WLED",
-          "fade_to_black": "Fade to black before showing each new cover",
-          "theme_light_transition": "Theme-light fade duration (seconds)",
-          "width": "Manual/fallback matrix width (pixels)",
-          "black_pause": "Pause at black between transitions (seconds)",
-          "transition_style": "Transition between album covers",
-          "height": "Manual/fallback matrix height (pixels)",
-          "image_fit": "How artwork fits the matrix",
-          "image_crop_position": "Artwork crop position",
-          "image_zoom": "Artwork zoom (100–200%)",
-          "image_blur_strength": "Custom background blur (0–40%)",
-          "image_background_brightness": "Artwork background brightness (0–100%)",
-          "auto_detect_size": "Automatically detect matrix dimensions from WLED",
-          "transition_seconds": "Matrix transition duration (seconds)",
-          "theme_color_mode": "Album-reactive color style (how cover colors are composed across lights)",
-          "segment_id": "WLED segment ID",
-          "pause_behavior": "When playback pauses: end after the grace period or keep the room scene until playback resumes",
-          "auto_power_mode": "When music starts: power on selected lights",
-          "theme_fade_mode": "Theme-light transition",
-          "theme_color_adjustments": "Album color adjustments",
-          "no_art_behavior": "If playback has no cover art yet",
-          "no_art_during_session_behavior": "If cover art disappears during a session",
-          "online_artwork_lookup": "Search online for cover art",
-          "ignored_inputs": "Ignore player input values (optional; comma-separated)",
+          "end_grace_seconds": "Wait before ending (seconds)",
+          "filename": "GIF file prefix on WLED",
+          "fade_to_black": "Fade to black between covers",
+          "theme_light_transition": "Room-light fade (seconds)",
+          "width": "Matrix width (pixels)",
+          "black_pause": "Time at black (seconds)",
+          "transition_style": "Transition",
+          "height": "Matrix height (pixels)",
+          "image_fit": "Fit",
+          "image_crop_position": "Crop position",
+          "image_zoom": "Zoom (100–200%)",
+          "image_blur_strength": "Blur (0–40%)",
+          "image_background_brightness": "Background brightness (0–100%)",
+          "auto_detect_size": "Get size from WLED",
+          "transition_seconds": "Transition time (seconds)",
+          "theme_color_mode": "Color style",
+          "segment_id": "WLED segment",
+          "pause_behavior": "On pause",
+          "auto_power_mode": "Turn on when music starts",
+          "theme_fade_mode": "Room-light transition",
+          "theme_color_adjustments": "Color adjustments",
+          "no_art_behavior": "No cover yet",
+          "no_art_during_session_behavior": "Cover goes missing",
+          "online_artwork_lookup": "Search online for covers",
+          "ignored_inputs": "Ignored inputs (comma-separated)",
           "lastfm_api_key": "Last.fm API key (optional)",
           "artwork_provider_1": "First cover service",
           "artwork_provider_2": "Second cover service",
           "artwork_provider_3": "Third cover service",
           "artwork_provider_4": "Fourth cover service",
           "artwork_provider_5": "Fifth cover service",
-          "theaudiodb_api_key": "TheAudioDB personal API key (optional)",
+          "theaudiodb_api_key": "TheAudioDB API key (optional)",
           "room_end_behavior": "Room lights when playback ends",
           "matrix_end_behavior": "Matrix when playback ends"
         },
         "data_description": {
-          "animated_artwork": "Play animated covers when one exists.",
           "image_fit": "How the cover fills the matrix.",
-          "image_crop_position": "Which part of the cover stays in view when cropped.",
-          "image_zoom": "100% is the original size.",
-          "image_blur_strength": "For the adjustable blur style. 0% is sharp.",
-          "image_background_brightness": "Brightness behind the cover. 0% is black.",
-          "transition_style": "Effect when the cover changes. Fade suits every day.",
-          "transition_seconds": "How long the change takes.",
-          "fade_to_black": "Dip to black between covers. Turn off if your WLED flickers.",
-          "black_pause": "Time spent at black between covers when fade-to-black is enabled. Set to 0 for no extra pause.",
-          "theme_color_mode": "How cover colors spread over the lights.",
+          "image_crop_position": "The part that stays in view.",
+          "image_blur_strength": "For Blurred (adjustable). 0% is sharp.",
+          "transition_style": "Fade suits every day.",
+          "fade_to_black": "Turn off if your WLED flickers.",
+          "black_pause": "0: no pause.",
+          "theme_color_mode": "How colors spread over the lights.",
           "theme_light_transition": "Fade time for room lights.",
-          "end_grace_seconds": "How long playback must stay stopped before the end behavior runs.",
-          "segment_id": "The WLED segment to receive the artwork. Most single-matrix setups use segment 0.",
-          "auto_detect_size": "Use the size WLED reports; width and height are the fallback.",
-          "pause_behavior": "On pause: end after the grace period, or hold the scene.",
-          "theme_fade_mode": "Instant, fade between colors, or fade to black with the matrix.",
-          "theme_color_adjustments": "Lift very dark colors, even out brightness, both, or neither.",
-          "auto_power_mode": "Which outputs may switch on by themselves.",
-          "no_art_behavior": "Before the first cover of a session: wait, or show the fallback scene.",
-          "no_art_during_session_behavior": "When a later song has no cover: keep the last scene, use the fallback color, or turn off.",
-          "online_artwork_lookup": "Search the services below for missing or animated covers. Sends title, artist and album.",
-          "lastfm_api_key": "Optional. Needs a paid Last.fm Pro account. Use the API key, not the shared secret.",
-          "ignored_inputs": "Source names to skip, comma-separated, e.g. Product (TV).",
-          "artwork_provider_1": "Tried in order. MusicBrainz and Deezer need no key; Apple Music is only used for animated covers.",
-          "artwork_provider_2": "Tried if earlier ones find nothing.",
-          "artwork_provider_3": "Tried if earlier ones find nothing.",
-          "artwork_provider_4": "Tried if earlier ones find nothing.",
-          "artwork_provider_5": "Tried if earlier ones find nothing.",
-          "theaudiodb_api_key": "Optional. Blank uses the shared free key.",
-          "room_end_behavior": "Restore the room's colors, keep them, or turn the lights off.",
-          "matrix_end_behavior": "Restore the matrix, keep the last cover, or turn it off."
+          "end_grace_seconds": "How long it must stay stopped.",
+          "segment_id": "Usually 0.",
+          "auto_detect_size": "Width and height are the fallback.",
+          "pause_behavior": "End after the wait, or hold the scene.",
+          "theme_fade_mode": "Instant, between colors, or via black.",
+          "theme_color_adjustments": "Lift dark colors, even out brightness, or both.",
+          "auto_power_mode": "Which outputs may turn on by themselves.",
+          "no_art_behavior": "Wait, or show the fallback color.",
+          "no_art_during_session_behavior": "Keep the scene, use the fallback color, or turn off.",
+          "online_artwork_lookup": "Sends title, artist and album.",
+          "lastfm_api_key": "Optional. Needs Last.fm Pro. Not the shared secret.",
+          "ignored_inputs": "For example Product (TV).",
+          "artwork_provider_1": "MusicBrainz and Deezer need no key. Apple Music: animated only.",
+          "artwork_provider_2": "Tried next.",
+          "artwork_provider_3": "Tried next.",
+          "artwork_provider_4": "Tried next.",
+          "artwork_provider_5": "Tried next.",
+          "theaudiodb_api_key": "Empty: the free shared key.",
+          "room_end_behavior": "Restore, keep, or turn off.",
+          "matrix_end_behavior": "Restore, keep the last cover, or turn off."
         }
       }
     },
     "error": {
-      "target_not_wled": "Select a light entity created by the Home Assistant WLED integration.",
-      "wled_config_missing": "Could not find the WLED device configuration for that light.",
-      "target_already_configured": "Another Music Artwork Lighting entry already uses this matrix.",
-      "output_roles_overlap": "A matrix cannot also be a theme light. Remove {entities} from the theme-light selection.",
+      "target_not_wled": "Pick a light from the WLED integration.",
+      "wled_config_missing": "Can't find that light's WLED device.",
+      "target_already_configured": "Another entry already uses this matrix.",
+      "output_roles_overlap": "The matrix can't also be a room light: remove {entities}.",
       "output_already_configured": "Already used by another entry: {entities}.",
-      "output_not_physical": "{entities} isn't a light. Pick room lights."
+      "output_not_physical": "{entities} isn't a light."
     }
   },
   "entity": {
     "select": {
       "theme_color_mode": {
-        "name": "Theme color mode",
+        "name": "Room-light color style",
         "state": {
           "palette": "Artwork palette",
           "contrast": "Dominant + contrast",
@@ -183,7 +179,7 @@
         }
       },
       "transition_style": {
-        "name": "Matrix transition style",
+        "name": "Matrix transition",
         "state": {
           "instant": "Instant cut",
           "fade": "Fade",
@@ -193,10 +189,10 @@
           "swipe_left": "Swipe left",
           "swipe_up": "Swipe up",
           "swipe_down": "Swipe down",
-          "swipe_top_left": "Diagonal swipe: top-left",
-          "swipe_top_right": "Diagonal swipe: top-right",
-          "swipe_bottom_right": "Diagonal swipe: bottom-right",
-          "swipe_bottom_left": "Diagonal swipe: bottom-left",
+          "swipe_top_left": "Swipe from top left",
+          "swipe_top_right": "Swipe from top right",
+          "swipe_bottom_right": "Swipe from bottom right",
+          "swipe_bottom_left": "Swipe from bottom left",
           "push_right": "Push right",
           "push_left": "Push left",
           "push_up": "Push up",
@@ -210,16 +206,16 @@
         }
       },
       "image_fit": {
-        "name": "Artwork image fit",
+        "name": "Artwork fit",
         "state": {
-          "crop": "Fill matrix (crop to fill)",
-          "contain": "Fit entire image (black bars)",
+          "crop": "Fill (crop)",
+          "contain": "Whole cover (black bars)",
           "blurred_background_soft": "Blurred background (soft)",
           "blurred_background": "Blurred background (medium)",
           "blurred_background_strong": "Blurred background (strong)",
           "blurred_background_custom": "Blurred background (adjustable)",
-          "solid_background": "Dominant cover-color background",
-          "mirrored_background": "Mirrored cover-edge background"
+          "solid_background": "Cover color background",
+          "mirrored_background": "Mirrored edges"
         }
       },
       "image_crop_position": {
@@ -237,48 +233,48 @@
         }
       },
       "no_art_behavior": {
-        "name": "If playback has no cover art yet",
+        "name": "No cover yet",
         "state": {
-          "fallback_color": "Use fallback room color; keep matrix off",
-          "turn_off": "Turn selected outputs off",
-          "wait": "Leave lights unchanged and wait for artwork"
+          "fallback_color": "Fallback color, matrix off",
+          "turn_off": "Turn off",
+          "wait": "Wait for a cover"
         }
       },
       "no_art_during_session_behavior": {
-        "name": "If cover art disappears during a session",
+        "name": "Cover goes missing",
         "state": {
-          "keep_previous": "Keep the current scene",
-          "fallback_color": "Use fallback room color; keep matrix off",
-          "turn_off": "Turn selected outputs off"
+          "keep_previous": "Keep the scene",
+          "fallback_color": "Fallback color, matrix off",
+          "turn_off": "Turn off"
         }
       },
       "pause_behavior": {
-        "name": "When playback is paused",
+        "name": "On pause",
         "state": {
-          "end_after_grace": "End after grace period",
-          "hold": "Keep scene until playback resumes"
+          "end_after_grace": "End after the wait",
+          "hold": "Hold until it plays"
         }
       },
       "auto_power_mode": {
         "name": "Automatic power",
         "state": {
-          "all": "Power on all selected outputs",
-          "matrix": "Power on matrix only",
-          "theme": "Power on theme lights only",
-          "none": "Never power on automatically"
+          "all": "Everything",
+          "matrix": "Matrix only",
+          "theme": "Room lights only",
+          "none": "Never"
         }
       },
       "theme_fade_mode": {
-        "name": "Theme-light transition",
+        "name": "Room-light transition",
         "state": {
-          "matrix_black": "Fade to black with matrix (if enabled)",
-          "colors": "Fade directly between colors",
-          "instant": "Change colors instantly",
-          "device_default": "Use each light’s default"
+          "matrix_black": "Via black, with the matrix",
+          "colors": "Between colors",
+          "instant": "Instant",
+          "device_default": "Each light's default"
         }
       },
       "theme_color_adjustments": {
-        "name": "Album color adjustments",
+        "name": "Room-light color adjustments",
         "state": {
           "none": "None",
           "avoid_dark": "Lift near-black colors",
@@ -289,46 +285,46 @@
       "room_end_behavior": {
         "name": "Room lights when playback ends",
         "state": {
-          "restore_color": "Restore previous color",
-          "restore_color_brightness": "Restore previous color and brightness",
-          "keep": "Keep music lighting",
-          "turn_off": "Turn room lights off"
+          "restore_color": "Restore color",
+          "restore_color_brightness": "Restore color and brightness",
+          "keep": "Keep",
+          "turn_off": "Turn off"
         }
       },
       "matrix_end_behavior": {
         "name": "Matrix when playback ends",
         "state": {
-          "restore_previous": "Restore previous matrix state",
-          "keep": "Keep last artwork",
-          "turn_off": "Turn matrix off"
+          "restore_previous": "Restore",
+          "keep": "Keep the last cover",
+          "turn_off": "Turn off"
         }
       },
       "fallback_brightness_mode": {
-        "name": "Fallback brightness source",
+        "name": "Fallback brightness",
         "state": {
-          "follow_room": "Use each room light’s brightness",
-          "fixed": "Use fallback color light brightness"
+          "follow_room": "Each room light's own",
+          "fixed": "The fallback color's"
         }
       }
     },
     "number": {
       "matrix_transition_duration": {
-        "name": "Matrix transition duration"
+        "name": "Matrix transition time"
       },
       "theme_light_transition_duration": {
-        "name": "Theme-light fade duration"
+        "name": "Room-light fade time"
       },
       "black_pause_duration": {
-        "name": "Pause at black duration"
+        "name": "Time at black"
       },
       "source_stabilization": {
-        "name": "Source stabilization delay"
+        "name": "Settle time"
       },
       "playback_end_grace": {
-        "name": "Playback-end grace period"
+        "name": "Wait before ending"
       },
       "device_warmup_delay": {
-        "name": "Device warm-up delay"
+        "name": "Warm-up time"
       },
       "artwork_zoom": {
         "name": "Artwork zoom"
@@ -348,7 +344,7 @@
         "name": "Matrix artwork"
       },
       "online_artwork_lookup": {
-        "name": "Search online for cover art"
+        "name": "Search online for covers"
       },
       "fade_to_black": {
         "name": "Fade to black between covers"
@@ -359,13 +355,13 @@
         "name": "Refresh artwork"
       },
       "test_theme_lights": {
-        "name": "Test theme lights"
+        "name": "Test room lights"
       },
       "test_matrix": {
         "name": "Test matrix"
       },
       "retry_restore": {
-        "name": "Retry state restoration"
+        "name": "Restore lights again"
       }
     },
     "image": {
@@ -387,49 +383,49 @@
   "services": {
     "pin_artwork": {
       "name": "Pin artwork",
-      "description": "Use this image for an album or track on every player, ahead of other covers.",
+      "description": "Always use this image for an album or track.",
       "fields": {
         "url": {
           "name": "Image URL",
-          "description": "An http(s) image or GIF, or a Home Assistant path such as /local/covers/get-up.gif."
+          "description": "An image or GIF URL, or a path like /local/covers/a.gif."
         },
         "scope": {
           "name": "Pin to",
-          "description": "The whole album, or only this track. A track pin wins over an album pin."
+          "description": "A track pin wins over an album pin."
         },
         "artist": {
           "name": "Artist",
-          "description": "Leave empty to use what is playing now."
+          "description": "Empty: what's playing now."
         },
         "album": {
           "name": "Album",
-          "description": "Leave empty to use what is playing now."
+          "description": "Empty: what's playing now."
         },
         "title": {
           "name": "Track title",
-          "description": "For scope track. Leave empty to use what is playing now."
+          "description": "For a track pin. Empty: what's playing now."
         }
       }
     },
     "unpin_artwork": {
       "name": "Unpin artwork",
-      "description": "Go back to the player's own cover for an album or track.",
+      "description": "Use the player's own cover again.",
       "fields": {
         "scope": {
           "name": "Pin to",
-          "description": "The whole album, or only this track. A track pin wins over an album pin."
+          "description": "A track pin wins over an album pin."
         },
         "artist": {
           "name": "Artist",
-          "description": "Leave empty to use what is playing now."
+          "description": "Empty: what's playing now."
         },
         "album": {
           "name": "Album",
-          "description": "Leave empty to use what is playing now."
+          "description": "Empty: what's playing now."
         },
         "title": {
           "name": "Track title",
-          "description": "For scope track. Leave empty to use what is playing now."
+          "description": "For a track pin. Empty: what's playing now."
         }
       }
     },
@@ -449,7 +445,7 @@
   "issues": {
     "rejected_api_key": {
       "title": "{service} rejected its API key",
-      "description": "{service} rejected the API key for {entry}. Check it under **Configure → Artwork**. Last.fm needs a paid Pro account. Other services keep working."
+      "description": "{service} rejected the API key for {entry}. Fix it under **Configure → Artwork**. Last.fm needs Pro."
     }
   }
 }
