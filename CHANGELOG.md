@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.6 — Action icons
+
+- Pin, unpin and list pinned artwork have their own icons.
+
 ## 0.18.5 — First setup
 
 - Without a media player, setup says to add one instead of showing a form you can't fill in.

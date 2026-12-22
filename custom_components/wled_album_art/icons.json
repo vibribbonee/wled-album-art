@@ -1,0 +1,7 @@
+{
+  "services": {
+    "pin_artwork": {"service": "mdi:pin-outline"},
+    "unpin_artwork": {"service": "mdi:pin-off-outline"},
+    "list_pinned_artwork": {"service": "mdi:format-list-bulleted"}
+  }
+}
