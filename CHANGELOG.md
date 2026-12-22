@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.7 — Automatic control stays off
+
+- Automatic control keeps its on/off setting across restarts. Before, a restart switched it back on, also at night.
+
 ## 0.18.6 — Action icons
 
 - Pin, unpin and list pinned artwork have their own icons.

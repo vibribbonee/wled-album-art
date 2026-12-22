@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 
 from .const import CONF_SOURCE_ENTITY, CONF_TARGET_ENTITIES, CONF_TARGET_ENTITY, DOMAIN
 from .manager import AlbumArtManager
@@ -86,7 +87,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Drop this entry's repair notices when the integration entry is deleted."""
+    """Drop this entry's repair notices and saved switch state when the entry is deleted."""
+    await Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_control").async_remove()
     for service in ("lastfm", "theaudiodb"):
         ir.async_delete_issue(hass, DOMAIN, f"rejected_api_key_{entry.entry_id}_{service}")
 

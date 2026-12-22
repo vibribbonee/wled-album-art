@@ -273,6 +273,8 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
         self._status_listeners = set()
         self._entity_state_listeners = set()
         self._session_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_session")
+        # Automatic control on/off, so a restart at night does not switch it back on.
+        self._control_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_control")
         self._session_journal: dict | None = None
         self._recovery_pending = False
         self._recovery_entity_ids: set[str] = set()
@@ -1462,6 +1464,10 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
         if enabled == self.manual_override:
             return
         self.manual_override = enabled
+        try:
+            await self._control_store.async_save({"paused": enabled})
+        except Exception as err:  # noqa: BLE001 - the switch still works until the next restart
+            _LOGGER.warning("Could not save the Automatic control setting: %s", _safe_error_text(err))
         if enabled:
             self._cancel_artwork_retry()
             self._cancel_animation_upgrade(release_track=True)
@@ -1786,6 +1792,14 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
 
     async def async_start(self) -> None:
         """Load recovery records, attempt safe restoration, and subscribe to changes."""
+        try:
+            control = await self._control_store.async_load()
+        except Exception as err:  # noqa: BLE001 - fall back to automatic control
+            control = None
+            _LOGGER.warning("Could not read the saved Automatic control setting: %s", _safe_error_text(err))
+        if isinstance(control, dict) and control.get("paused"):
+            self.manual_override = True
+            self._set_status("Manual override — automatic control paused")
         self._artwork_pins = await async_get_pins(self.hass)
         self._unsubscribers.append(self._artwork_pins.add_listener(self._artwork_pins_changed))
         try:
