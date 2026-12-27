@@ -196,7 +196,8 @@ def test_wled_http_calls_have_bounded_timeouts_for_unresponsive_devices() -> Non
     source = (COMPONENT_DIR / "wled_client.py").read_text()
     assert 'timeout=aiohttp.ClientTimeout(total=6)' in source
     assert 'timeout=aiohttp.ClientTimeout(total=12)' in source  # image upload
-    assert 'timeout=aiohttp.ClientTimeout(total=5)' in source  # best-effort filesystem cleanup
+    assert '_FS_LIST_TIMEOUT = aiohttp.ClientTimeout(total=30)' in source  # slow on a full filesystem
+    assert '_FS_DELETE_TIMEOUT = aiohttp.ClientTimeout(total=10)' in source
 
 
 def test_device_warmup_timer_binds_entity_id_into_callback_correctly() -> None:

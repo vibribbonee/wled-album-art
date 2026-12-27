@@ -119,3 +119,51 @@ def test_client_follows_a_new_address_from_the_resolver():
 
     client._url_resolver = missing
     assert client._url("json/info") == "http://192.0.2.140/json/info"
+
+
+class StorageSession:
+    """WLED that saves empty files until old covers are deleted."""
+
+    def __init__(self, full_after_cleanup: bool = False) -> None:
+        self.files = {"album_old.gif": 5000, "cfg.json": 900}
+        self.full_after_cleanup = full_after_cleanup
+        self.headers: list[dict] = []
+        self.uploads = 0
+
+    def get(self, url, params=None, headers=None, **_kwargs):
+        params = params or {}
+        self.headers.append(headers or {})
+        if params.get("func") == "list":
+            return FakeResponse([{"name": "/" + n, "type": "file", "size": s} for n, s in self.files.items()])
+        if params.get("func") == "delete":
+            self.files.pop(str(params["path"]).lstrip("/"), None)
+            return FakeResponse({"success": True})
+        raise AssertionError(f"Unexpected GET URL: {url}, params={params}")
+
+    def post(self, url, data=None, **_kwargs):
+        assert url.endswith("upload")
+        self.uploads += 1
+        full = "album_old.gif" in self.files or self.full_after_cleanup
+        self.files["album_new.gif"] = 0 if full else 1234
+        return FakeResponse(body="File Uploaded!")
+
+
+@pytest.mark.asyncio
+async def test_empty_upload_clears_old_covers_and_retries() -> None:
+    session = StorageSession()
+    client = WLEDClient(session, "http://wled.local/", "", 0, "album")
+
+    await client.async_upload_gif_checked(b"x" * 1234, "album_new.gif")
+
+    assert session.uploads == 2
+    assert session.files == {"cfg.json": 900, "album_new.gif": 1234}
+    assert all(h.get("Referer") == "http://wled.local/edit" for h in session.headers)
+
+
+@pytest.mark.asyncio
+async def test_upload_fails_when_storage_stays_full() -> None:
+    session = StorageSession(full_after_cleanup=True)
+    client = WLEDClient(session, "http://wled.local/", "", 0, "album")
+
+    with pytest.raises(RuntimeError, match="storage is full"):
+        await client.async_upload_gif_checked(b"x" * 1234, "album_new.gif")

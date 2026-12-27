@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.9 — Old covers are cleared again
+
+- Old cover files are deleted from the matrix again. WLED 16 blocked the delete, and listing a full matrix took longer than allowed.
+- An empty cover file (full storage) now clears old covers and uploads again, instead of showing a blank matrix.
+
 ## 0.18.8 — Version number
 
 - The version it reports to artwork services matches the release again.

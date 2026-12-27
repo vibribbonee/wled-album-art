@@ -323,9 +323,12 @@ class MatrixDisplayMixin:
             return "unchanged"
 
         filename = self._filename_for(gif_bytes, output)
+        snapshot_segment = (output.snapshot or {}).get("segment", {})
+        preserved_image = snapshot_segment.get("n") if isinstance(snapshot_segment, dict) else None
+        preserve = [preserved_image] if preserved_image else None
         if output.uploaded_fingerprint != art_fingerprint:
             await output.wled.async_unlock_if_needed()
-            await output.wled.async_upload_gif(gif_bytes, filename)
+            await output.wled.async_upload_gif_checked(gif_bytes, filename, preserve)
             output.uploaded_fingerprint = art_fingerprint
         if not self._candidate_is_current(key, allow_paused=allow_paused):
             _LOGGER.debug("Discarding uploaded artwork for %s because the source changed", output.entity_id)
@@ -385,12 +388,7 @@ class MatrixDisplayMixin:
         output.snapshot_error = None
         if (output.fade_to_black or chosen_transition != "instant") and output.transition_seconds > 0:
             await asyncio.sleep(output.transition_seconds + 0.15)
-        snapshot_segment = (output.snapshot or {}).get("segment", {})
-        preserved_image = snapshot_segment.get("n") if isinstance(snapshot_segment, dict) else None
-        await output.wled.async_cleanup_old_images(
-            filename,
-            preserve_filenames=[preserved_image] if preserved_image else None,
-        )
+        await output.wled.async_cleanup_old_images(filename, preserve_filenames=preserve)
         return "updated"
 
     def _output_for_saved_target(self, entity_id: str, snapshot: dict) -> MatrixOutput:

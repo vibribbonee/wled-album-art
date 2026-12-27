@@ -18,6 +18,10 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Listing a nearly full WLED filesystem can take well over 5 seconds.
+_FS_LIST_TIMEOUT = aiohttp.ClientTimeout(total=30)
+_FS_DELETE_TIMEOUT = aiohttp.ClientTimeout(total=10)
+
 
 class WLEDClient:
     """Encapsulate WLED HTTP requests, file upload, effects, and state restore."""
@@ -207,42 +211,91 @@ class WLEDClient:
             payload["bri"] = max(1, min(255, int(brightness)))
         await self.async_post_state(payload)
 
+    async def async_upload_gif_checked(
+        self, data: bytes, filename: str, preserve_filenames: list[str] | None = None
+    ) -> None:
+        """Upload a GIF and make sure WLED really stored it.
+
+        A full WLED filesystem accepts the upload but saves an empty file, which
+        shows as a blank matrix. If that happens, clear old covers and retry once.
+        """
+        await self.async_upload_gif(data, filename)
+        if await self._stored_size_ok(filename, len(data)):
+            return
+        _LOGGER.warning("WLED stored %s incomplete; clearing old covers and retrying", filename)
+        await self.async_cleanup_old_images(filename, preserve_filenames)
+        await self.async_upload_gif(data, filename)
+        if not await self._stored_size_ok(filename, len(data)):
+            raise RuntimeError("WLED storage is full; the cover could not be saved.")
+
+    async def _stored_size_ok(self, filename: str, expected: int) -> bool:
+        """Return False only when WLED lists the file as missing or short."""
+        files = await self.async_list_files()
+        if not files:
+            return True  # Listing failed or empty; don't block the cover on it.
+        size = files.get(PurePosixPath(filename).name, 0)
+        return size is None or size >= expected
+
+    async def async_list_files(self) -> dict[str, int | None] | None:
+        """Return WLED's files as name -> size, or None when listing fails."""
+        try:
+            async with self._session.get(
+                self._url("edit"), params={"func": "list", "path": "/"},
+                headers=self._fs_headers(), timeout=_FS_LIST_TIMEOUT,
+            ) as response:
+                response.raise_for_status()
+                entries = await response.json(content_type=None)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+            _LOGGER.debug("Could not list WLED files: %s", err)
+            return None
+        if isinstance(entries, dict):
+            entries = entries.get("files", entries.get("list", []))
+        if not isinstance(entries, list):
+            return None
+        files: dict[str, int | None] = {}
+        for item in entries:
+            if not isinstance(item, dict):
+                continue
+            name = PurePosixPath(str(item.get("name", ""))).name
+            if not name:
+                continue
+            try:
+                files[name] = int(item["size"])
+            except (KeyError, TypeError, ValueError):
+                files[name] = None
+        return files
+
     async def async_cleanup_old_images(
         self, active_filename: str, preserve_filenames: list[str] | None = None
     ) -> None:
         """Delete old managed GIFs but retain files needed to restore saved state."""
-        try:
-            async with self._session.get(
-                self._url("edit"), params={"func": "list", "path": "/"},
-                timeout=aiohttp.ClientTimeout(total=5),
-            ) as response:
-                response.raise_for_status()
-                entries = await response.json(content_type=None)
-            if isinstance(entries, dict):
-                entries = entries.get("files", entries.get("list", []))
-            if not isinstance(entries, list):
-                return
-            managed_prefix = self.filename_prefix + "_"
-            preserved = {PurePosixPath(str(name)).name for name in (preserve_filenames or []) if name}
-            for item in entries:
-                raw_name = item.get("name", "") if isinstance(item, dict) else ""
-                name = PurePosixPath(str(raw_name)).name
-                if (
-                    name.lower().endswith(".gif")
-                    and name.startswith(managed_prefix)
-                    and name != active_filename
-                    and name not in preserved
-                ):
+        files = await self.async_list_files()
+        if not files:
+            return
+        managed_prefix = self.filename_prefix + "_"
+        preserved = {PurePosixPath(str(name)).name for name in (preserve_filenames or []) if name}
+        for name in files:
+            if (
+                name.lower().endswith(".gif")
+                and name.startswith(managed_prefix)
+                and name != active_filename
+                and name not in preserved
+            ):
+                try:
                     async with self._session.get(
                         self._url("edit"), params={"func": "delete", "path": "/" + name},
-                        timeout=aiohttp.ClientTimeout(total=5),
+                        headers=self._fs_headers(), timeout=_FS_DELETE_TIMEOUT,
                     ) as response:
                         if response.status >= 400:
                             _LOGGER.debug(
                                 "Could not remove old WLED image %s (%s)", name, response.status
                             )
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
-            _LOGGER.debug("Best-effort WLED GIF cleanup failed: %s", err)
+                except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+                    _LOGGER.debug("Could not remove old WLED image %s: %s", name, err)
+
+    def _fs_headers(self) -> dict[str, str]:
+        """WLED 16 refuses file edits without a Referer from its own page."""
+        return {"Referer": self._url("edit")}
 
     def _url(self, path: str) -> str:
         if self._url_resolver is not None:
