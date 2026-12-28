@@ -6,11 +6,11 @@
     "media_entertainment"
   ],
   "codeowners": [
-    "@vibribbonee"
+    "@oddgadgets"
   ],
   "config_flow": true,
-  "documentation": "https://github.com/vibribbonee/wled-album-art#readme",
+  "documentation": "https://github.com/oddgadgets/wled-album-art#readme",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/vibribbonee/wled-album-art/issues",
+  "issue_tracker": "https://github.com/oddgadgets/wled-album-art/issues",
   "version": "0.18.11"
 }

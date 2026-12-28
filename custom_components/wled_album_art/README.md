@@ -1,10 +1,10 @@
-<img src="https://raw.githubusercontent.com/vibribbonee/wled-album-art/main/custom_components/wled_album_art/brand/icon.png" alt="" width="64" height="64" align="right">
+<img src="https://raw.githubusercontent.com/oddgadgets/wled-album-art/main/custom_components/wled_album_art/brand/icon.png" alt="" width="64" height="64" align="right">
 
 # Music Artwork Lighting
 
 Show the current album cover on a WLED matrix and color the room to match the music.
 
-[![Add to Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=vibribbonee&repository=wled-album-art&category=integration)
+[![Add to Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=oddgadgets&repository=wled-album-art&category=integration)
 
 ## Features
 
@@ -40,10 +40,10 @@ With online search enabled, the integration can fetch a missing cover or look fo
 
 Use **Automatic control** to pause the integration, or turn off **Matrix artwork** to keep room-light matching on its own. Disable **Search online for cover art** to use the artwork your players provide.
 
-[Dashboard examples, tuning, and troubleshooting](https://github.com/vibribbonee/wled-album-art/blob/main/docs/guide.md) · [Changelog](CHANGELOG.md)
+[Dashboard examples, tuning, and troubleshooting](https://github.com/oddgadgets/wled-album-art/blob/main/docs/guide.md) · [Changelog](CHANGELOG.md)
 
 ## Contributing
 
 Pull requests are welcome. Describe the change and how you tested it.
 
-[MIT license](https://github.com/vibribbonee/wled-album-art/blob/main/LICENSE). OpenAI Codex assisted with development, testing, and documentation.
+[MIT license](https://github.com/oddgadgets/wled-album-art/blob/main/LICENSE). OpenAI Codex assisted with development, testing, and documentation.

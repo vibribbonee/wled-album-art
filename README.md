@@ -1,12 +1,12 @@
-<img src="https://raw.githubusercontent.com/vibribbonee/wled-album-art/main/custom_components/wled_album_art/brand/icon.png" alt="" width="64" height="64" align="right">
+<img src="https://raw.githubusercontent.com/oddgadgets/wled-album-art/main/custom_components/wled_album_art/brand/icon.png" alt="" width="64" height="64" align="right">
 
 # Music Artwork Lighting
 
 Shows the album cover of what's playing on a WLED matrix and colors the room's lights to match.
 
-[![Add to Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=vibribbonee&repository=wled-album-art&category=integration)
+[![Add to Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=oddgadgets&repository=wled-album-art&category=integration)
 
-![A cover on a 16×16 matrix, and the room lights in its colors](https://raw.githubusercontent.com/vibribbonee/wled-album-art/main/docs/colors.jpg)
+![A cover on a 16×16 matrix, and the room lights in its colors](https://raw.githubusercontent.com/oddgadgets/wled-album-art/main/docs/colors.jpg)
 
 ## What you get
 
@@ -28,8 +28,8 @@ Shows the album cover of what's playing on a WLED matrix and colors the room's l
 
 Online search sends the title, artist and album to the services you choose: MusicBrainz with Cover Art Archive, Deezer, Apple Music (animated covers), Last.fm (needs a Pro API key) or TheAudioDB. Turn off **Search online for cover art** to use only your players' artwork.
 
-[Dashboard examples, tuning and troubleshooting](https://github.com/vibribbonee/wled-album-art/blob/main/docs/guide.md) · [Changelog](CHANGELOG.md)
+[Dashboard examples, tuning and troubleshooting](https://github.com/oddgadgets/wled-album-art/blob/main/docs/guide.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
-[MIT](https://github.com/vibribbonee/wled-album-art/blob/main/LICENSE)
+[MIT](https://github.com/oddgadgets/wled-album-art/blob/main/LICENSE)

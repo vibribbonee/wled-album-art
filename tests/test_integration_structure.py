@@ -504,7 +504,7 @@ def test_manifest_version_matches_user_agent_constant():
 
     assert const.INTEGRATION_VERSION == manifest["version"]
     assert manifest["version"] in const.USER_AGENT
-    assert "github.com/vibribbonee/wled-album-art" in const.USER_AGENT
+    assert "github.com/oddgadgets/wled-album-art" in const.USER_AGENT
     for module in ("online_artwork.py", "catalog_artwork.py"):
         assert "_USER_AGENT =" not in (component / module).read_text()
 
