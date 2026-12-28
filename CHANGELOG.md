@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.11 — Text fields can be emptied
+
+- The WLED PIN, both API keys and the ignored inputs can be removed again. Before, emptying one brought the old value back.
+
 ## 0.18.10 — Status stays readable
 
 - The reason no cover was found is no longer repeated in the status when a setting changes or an animated cover is looked up.

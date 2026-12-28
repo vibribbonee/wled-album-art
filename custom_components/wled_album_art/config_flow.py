@@ -218,6 +218,11 @@ _ARTWORK_PROVIDER_OPTIONS = [
 ]
 
 
+def _clearable(key: str, current: dict) -> vol.Optional:
+    """A text field that can be emptied; a default would come back instead."""
+    return vol.Optional(key, description={"suggested_value": current.get(key) or ""})
+
+
 class WLEDAlbumArtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Configure the WLED target and an initial media-player source."""
 
@@ -298,7 +303,7 @@ class WLEDAlbumArtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             target_key: selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="light", integration="wled")
             ),
-            vol.Optional(CONF_PIN, default=current.get(CONF_PIN, "")): str,
+            _clearable(CONF_PIN, current): str,
         })
 
     @staticmethod
@@ -352,7 +357,11 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
         if user_input is None:
             return self.async_show_form(step_id="tuning", data_schema=schema)
 
-        options = {**current, **pending, **self._flatten_sections(user_input)}
+        # An emptied text field is missing from the answers.
+        cleared = dict.fromkeys(
+            (CONF_LASTFM_API_KEY, CONF_THEAUDIODB_API_KEY, CONF_IGNORED_INPUTS), ""
+        )
+        options = {**current, **pending, **cleared, **self._flatten_sections(user_input)}
         targets = _normalize_targets(options.get(CONF_TARGET_ENTITY))[:1]
         options[CONF_TARGET_ENTITY] = targets[0] if targets else ""
         options.pop(CONF_TARGET_ENTITIES, None)
@@ -478,7 +487,7 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
             vol.Optional(CONF_THEME_LIGHT_ENTITIES, default=defaults[CONF_THEME_LIGHT_ENTITIES]): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="light", multiple=True, reorder=True)
             ),
-            vol.Optional(CONF_PIN, default=defaults[CONF_PIN]): str,
+            _clearable(CONF_PIN, defaults): str,
             vol.Required(CONF_DEVICE_WARMUP_DELAY, default=defaults[CONF_DEVICE_WARMUP_DELAY]): vol.All(
                 int, vol.Range(min=0, max=60)
             ),
@@ -591,14 +600,10 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
                 )
                 for index, field in enumerate(_ARTWORK_PROVIDER_FIELDS)
             },
-            vol.Optional(CONF_LASTFM_API_KEY, default=current.get(
-                CONF_LASTFM_API_KEY, ""
-            )): selector.TextSelector(
+            _clearable(CONF_LASTFM_API_KEY, current): selector.TextSelector(
                 selector.TextSelectorConfig(type="password")
             ),
-            vol.Optional(CONF_THEAUDIODB_API_KEY, default=current.get(
-                CONF_THEAUDIODB_API_KEY, ""
-            )): selector.TextSelector(
+            _clearable(CONF_THEAUDIODB_API_KEY, current): selector.TextSelector(
                 selector.TextSelectorConfig(type="password")
             ),
         })
@@ -675,9 +680,7 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
             ),
         })
         source_filter_fields = vol.Schema({
-            vol.Optional(CONF_IGNORED_INPUTS, default=current.get(
-                CONF_IGNORED_INPUTS, ""
-            )): selector.TextSelector(
+            _clearable(CONF_IGNORED_INPUTS, current): selector.TextSelector(
                 selector.TextSelectorConfig(multiline=True)
             ),
         })

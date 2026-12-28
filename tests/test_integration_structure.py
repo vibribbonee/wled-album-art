@@ -110,7 +110,7 @@ def test_options_keep_matrix_pin_but_remove_confusing_text_preset_guard() -> Non
     strings = (COMPONENT_DIR / "strings.json").read_text()
     const_source = (COMPONENT_DIR / "const.py").read_text()
     assert 'CONF_PIN: current.get(CONF_PIN, self.config_entry.data.get(CONF_PIN, ""))' in config_flow_source
-    assert 'vol.Optional(CONF_PIN, default=current.get(CONF_PIN, ""))' in config_flow_source
+    assert '_clearable(CONF_PIN, current)' in config_flow_source
     assert 'options.get(CONF_PIN, data.get(CONF_PIN, ""))' in (COMPONENT_DIR / "settings.py").read_text()
     assert "preset_entity" not in config_flow_source
     assert "CONF_PRESET_ENTITY" not in manager_source

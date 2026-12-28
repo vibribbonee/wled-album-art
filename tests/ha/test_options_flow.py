@@ -62,3 +62,28 @@ async def test_setup_without_a_matrix(hass):
     assert result["title"] == f"Music lighting → {SOURCE}"
     assert result["data"]["target_entity"] == ""
     await hass.async_block_till_done()
+
+
+async def test_text_fields_can_be_emptied(hass):
+    hass.states.async_set(SOURCE, "idle")
+    hass.states.async_set(LIGHT, "off", {"supported_color_modes": ["rgb"]})
+    entry = MockConfigEntry(domain=DOMAIN, version=2, title="Music lighting", data={
+        "source_entity": SOURCE, "target_entity": "", "wled_pin": "1234",
+    }, options={"source_entities": [SOURCE], "target_entity": "", "theme_light_entities": [LIGHT],
+                "wled_pin": "1234", "lastfm_api_key": "key", "theaudiodb_api_key": "key", "ignored_inputs": "TV"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    # An emptied field is not sent at all.
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "playback": {"source_entities": [SOURCE], "source_stabilization": 1.5},
+        "outputs": {"theme_light_entities": [LIGHT], "device_warmup_delay_seconds": 12},
+    })
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {str(key): {} for key in result["data_schema"].schema})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    for field in ("wled_pin", "lastfm_api_key", "theaudiodb_api_key", "ignored_inputs"):
+        assert entry.options[field] == "", field
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
