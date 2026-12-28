@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.10 — Status stays readable
+
+- The reason no cover was found is no longer repeated in the status when a setting changes or an animated cover is looked up.
+- Changing a setting no longer clears the last error from the diagnostics.
+
 ## 0.18.9 — Old covers are cleared again
 
 - Old cover files are deleted from the matrix again. WLED 16 blocked the delete, and listing a full matrix took longer than allowed.

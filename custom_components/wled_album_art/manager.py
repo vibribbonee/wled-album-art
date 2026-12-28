@@ -25,7 +25,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 
 from .artwork_data import PreparedArtwork, prepare_artwork_data
-from .artwork_models import NoArtKey, PlayerArtwork, TrackKey
+from .artwork_models import NoArtKey, PlayerArtwork, StatusKind, TrackKey
 from .const import (
     CONF_ANIMATED_ARTWORK,
     CONF_AUTO_POWER_MODE,
@@ -495,7 +495,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
 
                 # Image fit and matrix auto-power-on can affect the currently displayed
                 # cover, so reapply that cover asynchronously after releasing the lock.
-                self._set_status(self.status)
+                self._publish_status()
                 if no_art_refresh or refresh_online_artwork or refresh_no_art_scene or refresh_animation or (
                     refresh_matrix and self._session_active and self._last_key is not None
                 ):
@@ -726,7 +726,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 if not self._can_upgrade_player_artwork(key):
                     return
                 self._animation_upgrade_status = "searching"
-                self._set_status(self.status, self._last_error)
+                self._publish_status()
                 image_bytes = await self._animated_artwork_lookup.async_lookup(
                     key.title, key.artist, key.album,
                 )
@@ -770,7 +770,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                     self._animation_upgrade_status = "no_animation_found"
                     return
                 self._animation_upgrade_status = "waiting_retry"
-                self._set_status(self.status, self._last_error)
+                self._publish_status()
                 # Lookup caching allows one transient retry after service cooldowns.
                 # Song/source changes cancel this task, including this wait.
                 await asyncio.sleep(max(1.0, delay))
@@ -783,7 +783,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
         finally:
             if self._animation_upgrade_task is task:
                 self._animation_upgrade_task = None
-                self._set_status(self.status, self._last_error)
+                self._publish_status()
 
     def _clear_artwork_data(self) -> None:
         """Clear a cover when the selected no-art scene replaces it."""
@@ -881,56 +881,63 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
         }
 
     def _set_status(
-        self, status: str, error: str | None = None, *, notify_entities: bool = True
+        self, text: str, error: str | None = None, *,
+        kind: StatusKind = StatusKind.OTHER, notify_entities: bool = True,
     ) -> None:
         """Update status and notify entities whose state or attributes changed."""
-        missing_cover_status = status.startswith((
-            "Waiting for artwork", "Playing without cover art", "Playing without artwork",
-            "Playing — fallback", "Playing — outputs turned off because artwork",
-        ))
-        if status.startswith("Playing —") and self._last_source_entity:
-            source = self.hass.states.get(self._last_source_entity)
-            source_name = (
-                source.attributes.get("friendly_name") or self._last_source_entity
-                if source is not None else self._last_source_entity
-            )
-            if self.matrix_enabled and not self.matrix_output_enabled:
-                if any(output.last_result == "override_off_failed" for output in self.matrix_outputs):
-                    matrix_state = "matrix power-off failed"
-                elif any(
-                    output.last_result == "override_off_waiting_reconnect"
-                    for output in self.matrix_outputs
-                ):
-                    matrix_state = "matrix power-off waiting for WLED"
-                else:
-                    matrix_state = "matrix off"
-                room_state = (
-                    "; room-light matching continues"
-                    if self.theme_light_entities else ""
-                )
-                status = f"Playing on {source_name} — {matrix_state}{room_state}"
-            else:
-                status = status.replace("Playing —", f"Playing on {source_name} —", 1)
-        if status.startswith("Playback ended —") and self._last_session_end_reason:
-            if self._last_session_end_reason == "paused":
-                source_name = self._last_session_end_source_name or "the selected player"
-                end_context = f"after {source_name} reported paused"
-            else:
-                end_context = "when no configured player was playing"
-            status = status.replace("Playback ended —", f"Session ended {end_context} —", 1)
-        if self.online_artwork_lookup_enabled and missing_cover_status:
+        status = text
+        if kind in (StatusKind.PLAYING, StatusKind.PLAYING_NO_COVER):
+            status = self._playing_status(text)
+        elif kind is StatusKind.ENDED:
+            status = f"{self._session_end_summary()} — {text}"
+        if self.online_artwork_lookup_enabled and kind in (
+            StatusKind.NO_COVER, StatusKind.PLAYING_NO_COVER,
+        ):
             lookup_reason = self._online_artwork_lookup.failure_summary
             if lookup_reason:
                 status = f"{status} — {lookup_reason}"
         self.status = status
         if error is not None:
             self._last_error = _safe_error_text(error)
-        elif status.startswith((
-            "Playing —", "Playing on ", "Playback ended —", "Updated ", "Artwork applied to ",
-            "Playback ended after ", "Session ended ", "Restoration retry complete", "Theme-light test complete",
-            "Matrix artwork off", "Matrix artwork enabled", "Matrix test complete",
-        )):
+        elif kind in (
+            StatusKind.PLAYING, StatusKind.PLAYING_NO_COVER, StatusKind.ENDED, StatusKind.DONE,
+        ):
             self._last_error = None
+        self._publish_status(notify_entities=notify_entities)
+
+    def _playing_status(self, text: str) -> str:
+        """What is playing where, or that the matrix is off meanwhile."""
+        if not self._last_source_entity:
+            return f"Playing — {text}"
+        source = self.hass.states.get(self._last_source_entity)
+        source_name = (
+            source.attributes.get("friendly_name") or self._last_source_entity
+            if source is not None else self._last_source_entity
+        )
+        if self.matrix_enabled and not self.matrix_output_enabled:
+            if any(output.last_result == "override_off_failed" for output in self.matrix_outputs):
+                text = "matrix power-off failed"
+            elif any(
+                output.last_result == "override_off_waiting_reconnect"
+                for output in self.matrix_outputs
+            ):
+                text = "matrix power-off waiting for WLED"
+            else:
+                text = "matrix off"
+            if self.theme_light_entities:
+                text += "; room-light matching continues"
+        return f"Playing on {source_name} — {text}"
+
+    def _session_end_summary(self) -> str:
+        if not self._last_session_end_reason:
+            return "Playback ended"
+        if self._last_session_end_reason == "paused":
+            source_name = self._last_session_end_source_name or "the selected player"
+            return f"Session ended after {source_name} reported paused"
+        return "Session ended when no configured player was playing"
+
+    def _publish_status(self, *, notify_entities: bool = True) -> None:
+        """Tell the entities; the status itself stays as it is."""
         self._sync_repair_issues()
         listeners = set(self._status_listeners)
         if notify_entities:
@@ -1378,6 +1385,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
             attributes = state.attributes if state is not None else {}
             state_value = state.state if state is not None else "missing"
             image_url = self._artwork_url(state)
+            waiting_for = None  # "confirmation" that a video is music, or "artwork"
             if state is None:
                 candidate_status = "Entity not found"
             elif state_value in ("unknown", "unavailable"):
@@ -1390,11 +1398,11 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 state_value == "playing" and self._is_video_media(state)
                 and not self._is_music_activity(state)
             ):
-                candidate_status = (
-                    "Video has track metadata; waiting for cover art to confirm music"
-                    if self._has_music_metadata(state) and not self._has_artwork(state)
-                    else "Non-audio media type ignored"
-                )
+                if self._has_music_metadata(state) and not self._has_artwork(state):
+                    candidate_status = "Video has track metadata; waiting for cover art to confirm music"
+                    waiting_for = "confirmation"
+                else:
+                    candidate_status = "Non-audio media type ignored"
             elif state_value == "playing" and has_resolved_artwork(state):
                 candidate_status = "Playing with resolved artwork"
             elif state_value == "playing" and image_url:
@@ -1404,6 +1412,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                     candidate_status = "Artwork seen earlier this session; applying no-art behavior"
                 elif self._has_music_metadata(state):
                     candidate_status = "Playing without artwork; audio metadata found"
+                    waiting_for = "artwork"
                 else:
                     candidate_status = "Playing without artwork; waiting for music metadata"
             elif state_value == "paused":
@@ -1429,6 +1438,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 "ignored_by_config": self._is_ignored_input(state),
                 "selected": entity_id == selected_id,
                 "status": candidate_status,
+                "waiting_for": waiting_for,
             })
 
         return {
@@ -1564,11 +1574,13 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 self._set_status(
                     "Theme-light test complete — saved-state restoration is pending",
                     "; ".join(failures) if failures else None,
+                    kind=StatusKind.DONE,
                 )
             elif not restored:
                 self._set_status(
                     "Theme-light test complete — saved-state restoration needs attention",
                     "; ".join(failures) if failures else self._last_error,
+                    kind=StatusKind.DONE,
                 )
             elif failures:
                 self._set_status(
@@ -1577,7 +1589,8 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 )
             else:
                 self._set_status(
-                    f"Theme-light test complete — {tested} light(s) tested; previous states restored"
+                    f"Theme-light test complete — {tested} light(s) tested; previous states restored",
+                    kind=StatusKind.DONE,
                 )
 
     async def async_test_matrix(self) -> None:
@@ -1669,7 +1682,9 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 output.last_error = None
 
             if tested:
-                self._set_status(f"Matrix test complete — {tested} matrix output(s) restored")
+                self._set_status(
+                    f"Matrix test complete — {tested} matrix output(s) restored", kind=StatusKind.DONE
+                )
             else:
                 self._set_status("Matrix test unavailable — no matrix is ready")
 
@@ -1713,7 +1728,9 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 await self._async_restore_deferred_state()
 
             if restored and not self.restoration_retry_available:
-                self._set_status("Restoration retry complete — all saved states restored")
+                self._set_status(
+                    "Restoration retry complete — all saved states restored", kind=StatusKind.DONE
+                )
             else:
                 self._set_status(
                     "Restoration retry attempted — one or more devices still need recovery",
@@ -2446,7 +2463,8 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
             self._set_status(
                 "Playing without cover art — keeping the current scene"
                 if self._last_key is not None and self._last_key[0] == "no_art"
-                else "Playing without cover art — keeping the previous artwork"
+                else "Playing without cover art — keeping the previous artwork",
+                kind=StatusKind.NO_COVER,
             )
             return True
         key = NoArtKey(
@@ -2493,7 +2511,8 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
             preferred_index is None or preferred_index >= current_index
         ):
             self._set_status(
-                f"Waiting for artwork from {self._last_source_entity}; keeping previous cover"
+                f"Waiting for artwork from {self._last_source_entity}; keeping previous cover",
+                kind=StatusKind.NO_COVER,
             )
             return True
         return False
@@ -2529,7 +2548,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
             for entity_id in self.theme_light_entities
         )
         if not force and key == self._last_key and not matrix_needs_fallback and not theme_needs_fallback:
-            self._set_status("Playing — fallback scene unchanged")
+            self._set_status("fallback scene unchanged", kind=StatusKind.PLAYING_NO_COVER)
             return
         await self._async_apply_no_art_scene(
             source_entity, key, ready_outputs
@@ -2586,9 +2605,9 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
         if not force and key == self._last_key and not matrix_needs_this_cover and not theme_needs_this_cover:
             self._schedule_animation_upgrade(key)
             if self.matrix_enabled and not ready_outputs:
-                self._set_status(self._matrix_wait_status())
+                self._set_matrix_wait_status()
             else:
-                self._set_status("Playing — artwork unchanged")
+                self._set_status("artwork unchanged", kind=StatusKind.PLAYING)
             return None
         return PickedArtwork(source_entity, state, selected_urls, key, online_artwork_by_source)
 
@@ -2606,7 +2625,8 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 and self._is_music_activity(st)
             )), None)
             self._set_status(
-                f"Waiting for artwork from {waiting_source}" if waiting_source else "Waiting for artwork"
+                f"Waiting for artwork from {waiting_source}" if waiting_source else "Waiting for artwork",
+                kind=StatusKind.NO_COVER,
             )
             return
         if scan.ignored_inputs:
@@ -2778,17 +2798,17 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
         self._last_key = key
         self._last_success_at = datetime.now().astimezone().isoformat()
         if self.matrix_enabled:
-            status = self._matrix_wait_status()
-            if not theme_ok:
-                status += "; theme-light update incomplete — see diagnostics"
-        elif self.theme_light_entities:
-            status = (
-                "Theme-light update incomplete — check diagnostics"
-                if not theme_ok else "Playing — theme lights updated"
+            self._set_matrix_wait_status(
+                "" if theme_ok else "; theme-light update incomplete — see diagnostics"
             )
+        elif not theme_ok:
+            self._set_status("Theme-light update incomplete — check diagnostics")
+        elif self.theme_light_entities:
+            self._set_status("theme lights updated", kind=StatusKind.PLAYING)
         else:
-            status = "Playing — artwork and colors available in Home Assistant"
-        self._set_status(status)
+            self._set_status(
+                "artwork and colors available in Home Assistant", kind=StatusKind.PLAYING
+            )
 
     async def _async_show_on_outputs(
         self, image_bytes: bytes, theme_palette: list, key,
@@ -2855,11 +2875,11 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
             )
             self._schedule_failure_retry()
         elif updated:
-            self._set_status("Playing — album art updated")
+            self._set_status("album art updated", kind=StatusKind.PLAYING)
         elif unchanged:
-            self._set_status("Playing — artwork unchanged")
+            self._set_status("artwork unchanged", kind=StatusKind.PLAYING)
         elif matrix_results and all(result == "skipped" for result in matrix_results):
-            self._set_status(self._matrix_wait_status())
+            self._set_matrix_wait_status()
         else:
             self._set_status("Artwork update skipped — waiting for matrix/source readiness")
 
@@ -3043,13 +3063,19 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
             )
             self._schedule_failure_retry()
         elif turn_off:
-            self._set_status("Playing — outputs turned off because artwork is unavailable")
-        else:
             self._set_status(
-                "Playing — fallback color applied to room lights; matrix kept off"
-                if self.theme_light_entities
-                else "Playing without artwork — matrix kept off"
+                "outputs turned off because artwork is unavailable", kind=StatusKind.PLAYING_NO_COVER,
             )
+        else:
+            if self.theme_light_entities:
+                self._set_status(
+                    "fallback color applied to room lights; matrix kept off",
+                    kind=StatusKind.PLAYING_NO_COVER,
+                )
+            else:
+                self._set_status(
+                    "Playing without artwork — matrix kept off", kind=StatusKind.NO_COVER
+                )
 
     def _candidate_is_current(self, key: tuple, *, allow_paused: bool = False) -> bool:
         """Return whether the candidate is current and no higher-priority source won."""
@@ -3630,7 +3656,7 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
                 preserve_visible_art=self.matrix_end_behavior == "keep"
             )
             if not restored:
-                self._set_status("Playback ended — state restoration pending")
+                self._set_status("state restoration pending", kind=StatusKind.ENDED)
                 return
 
             self._last_key = None
@@ -3656,9 +3682,9 @@ class AlbumArtManager(MatrixDisplayMixin, RoomLightsMixin):
             if pending:
                 # Avoid claiming an unavailable device has already completed its
                 # action. Each saved action retains its original brightness policy.
-                status = "Playback ended — available outputs handled; offline actions pending"
+                status = "available outputs handled; offline actions pending"
             else:
-                status = "Playback ended — " + ("; ".join(parts) or "artwork retained in Home Assistant")
-            self._set_status(status)
+                status = "; ".join(parts) or "artwork retained in Home Assistant"
+            self._set_status(status, kind=StatusKind.ENDED)
             _LOGGER.info("Ended music session (room: %s, matrix: %s)",
                          self.room_end_behavior, self.matrix_end_behavior)

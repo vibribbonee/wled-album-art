@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from datetime import timedelta
 
@@ -186,4 +186,31 @@ async def test_a_rejected_api_key_is_shown_under_repairs_until_it_works(hass):
     with patch.object(type(manager), "_rejected_api_keys", return_value=set()):
         manager._set_status("Waiting for playback")
     assert registry.async_get_issue(DOMAIN, issue_id) is None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_what_a_status_means_does_not_depend_on_its_wording(hass):
+    from custom_components.wled_album_art.artwork_models import StatusKind
+
+    entry = _entry(online_artwork_lookup=True)
+    manager = await _setup(hass, entry)
+    manager._last_source_entity = "media_player.speaker"
+    with patch.object(
+        type(manager._online_artwork_lookup), "failure_summary",
+        new_callable=PropertyMock, return_value="No match",
+    ):
+        manager._set_status("anything", "it broke", kind=StatusKind.NO_COVER)
+        assert manager.status == "anything — No match"
+        manager._publish_status()
+        assert manager.status == "anything — No match", "telling the entities adds nothing"
+        assert manager._last_error == "it broke"
+
+        manager._set_status("Playing — said by an error", kind=StatusKind.OTHER)
+        assert manager.status == "Playing — said by an error"
+        assert manager._last_error == "it broke"
+
+        manager._set_status("lamp only", kind=StatusKind.PLAYING_NO_COVER)
+        assert manager.status.startswith("Playing on ")
+        assert manager.status.endswith(" — lamp only — No match")
+        assert manager._last_error is None
     assert await hass.config_entries.async_unload(entry.entry_id)

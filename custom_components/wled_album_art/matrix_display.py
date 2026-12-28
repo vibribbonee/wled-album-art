@@ -16,6 +16,7 @@ from math import ceil
 
 import aiohttp
 
+from .artwork_models import StatusKind
 from .const import TRANSITION_BLEND_STYLES
 from .error_utils import safe_error_text as _safe_error_text
 from .image_processing import prepare_image
@@ -73,16 +74,16 @@ class MatrixDisplayMixin:
 
         if enabled:
             if self._session_active:
-                self._set_status("Matrix artwork enabled")
+                self._set_status("Matrix artwork enabled", kind=StatusKind.DONE)
             else:
-                self._set_status(self.status)
+                self._publish_status()
             return
 
         failures, _waiting = await self._async_power_off_matrix_outputs(force=True)
-        status = self._matrix_wait_status()
-        if failures:
-            status += "; matrix power-off failed — see diagnostics"
-        self._set_status(status, "; ".join(failures) if failures else None)
+        self._set_matrix_wait_status(
+            "; matrix power-off failed — see diagnostics" if failures else "",
+            "; ".join(failures) if failures else None,
+        )
 
     async def _async_power_off_matrix_outputs(
         self, *, force: bool
@@ -190,6 +191,16 @@ class MatrixDisplayMixin:
                 continue
             ready.append(output)
         return ready
+
+    def _set_matrix_wait_status(self, note: str = "", error: str | None = None) -> None:
+        turned_off = (
+            self.matrix_enabled and not self.matrix_output_enabled and not self.manual_override
+            and not (self._startup_output_errors and not self.matrix_outputs)
+        )
+        self._set_status(
+            self._matrix_wait_status() + note, error,
+            kind=StatusKind.DONE if turned_off else StatusKind.OTHER,
+        )
 
     def _matrix_wait_status(self) -> str:
         """Explain why none of the selected WLED outputs can be updated."""

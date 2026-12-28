@@ -103,11 +103,7 @@ class MusicArtworkCurrentSourceSensor(SensorEntity):
         if candidate:
             return str(candidate["entity_id"])
         if any(
-            item["state"] == "playing"
-            and (
-                "audio metadata found" in item["status"]
-                or "waiting for cover art to confirm music" in item["status"].lower()
-            )
+            item["state"] == "playing" and item["waiting_for"]
             for item in details["source_candidates"]
         ):
             return "Waiting for artwork"
@@ -162,8 +158,7 @@ class MusicArtworkNowPlayingSensor(SensorEntity):
         details = self._manager.source_diagnostics()
         if not details["active_source_is_playing_session"]:
             if any(
-                item["state"] == "playing"
-                and "waiting for cover art to confirm music" in item["status"].lower()
+                item["state"] == "playing" and item["waiting_for"] == "confirmation"
                 for item in details["source_candidates"]
             ):
                 return "Waiting for cover art"

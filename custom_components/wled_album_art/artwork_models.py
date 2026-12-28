@@ -2,9 +2,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum, auto
 from typing import Literal, NamedTuple
 
 from .artwork_data import PreparedArtwork
+
+
+class StatusKind(Enum):
+    """What a status line means; its wording is free to change."""
+
+    OTHER = auto()
+    PLAYING = auto()  # clears the last error
+    PLAYING_NO_COVER = auto()  # clears the last error and says why no cover was found
+    NO_COVER = auto()  # says why no cover was found
+    ENDED = auto()  # clears the last error
+    DONE = auto()  # clears the last error
 
 
 class TrackKey(NamedTuple):
