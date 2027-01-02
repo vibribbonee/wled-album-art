@@ -575,6 +575,16 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
             "avoid_dark" if avoid_dark else "balance" if balance else "none"
         )
 
+    def _input_names(self, current, ignored_now: list[str]) -> list[str]:
+        """The players' inputs, so one can be picked instead of typed."""
+        names = list(ignored_now)
+        for entity_id in normalize_entity_list(current.get(CONF_SOURCE_ENTITIES)):
+            state = self.hass.states.get(entity_id)
+            for name in (state.attributes.get("source_list") or []) if state else []:
+                if str(name) not in names:
+                    names.append(str(name))
+        return names
+
     def _tuning_schema(self, current, matrix_selected: bool, theme_selected: bool):
         default_transition = current.get(CONF_TRANSITION_STYLE, DEFAULT_TRANSITION_STYLE)
         if default_transition in ("crossfade", "fade_black"):
@@ -679,9 +689,19 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
                 )
             ),
         })
+        ignored_now = [
+            item.strip()
+            for item in str(current.get(CONF_IGNORED_INPUTS) or "").replace("\n", ",").split(",")
+            if item.strip()
+        ]
         source_filter_fields = vol.Schema({
-            _clearable(CONF_IGNORED_INPUTS, current): selector.TextSelector(
-                selector.TextSelectorConfig(multiline=True)
+            vol.Optional(CONF_IGNORED_INPUTS, description={"suggested_value": ignored_now}): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=self._input_names(current, ignored_now),
+                    multiple=True,
+                    custom_value=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
             ),
         })
 

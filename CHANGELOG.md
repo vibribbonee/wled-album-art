@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.12 — Ignored inputs picked from a list
+
+- **Ignored inputs** lists your players' inputs to pick from, instead of typing their names. You can still type one.
+
 ## 0.18.11 — Text fields can be emptied
 
 - The WLED PIN, both API keys and the ignored inputs can be removed again. Before, emptying one brought the old value back.
