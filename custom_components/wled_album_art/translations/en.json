@@ -30,27 +30,31 @@
         "sections": {
           "playback": {
             "name": "Playback",
-            "description": "Players, in priority order."
+            "description": "Players, in priority order.",
+            "data": {
+              "source_entities": "Media players",
+              "source_stabilization": "Settle time (seconds)"
+            },
+            "data_description": {
+              "source_entities": "The first one playing wins.",
+              "source_stabilization": "Wait for song info to settle."
+            }
           },
           "outputs": {
             "name": "Outputs",
-            "description": "The matrix and room lights."
+            "description": "The matrix and room lights.",
+            "data": {
+              "target_entity": "WLED matrix (optional)",
+              "theme_light_entities": "Room lights (optional)",
+              "wled_pin": "WLED PIN (if set)",
+              "device_warmup_delay_seconds": "Warm-up time (seconds)"
+            },
+            "data_description": {
+              "target_entity": "Empty: no matrix.",
+              "theme_light_entities": "Colored from the cover.",
+              "device_warmup_delay_seconds": "Wait after a light turns on or reconnects."
+            }
           }
-        },
-        "data": {
-          "wled_pin": "WLED PIN (if set)",
-          "target_entity": "WLED matrix (optional)",
-          "theme_light_entities": "Room lights (optional)",
-          "source_entities": "Media players",
-          "source_stabilization": "Settle time (seconds)",
-          "device_warmup_delay_seconds": "Warm-up time (seconds)"
-        },
-        "data_description": {
-          "device_warmup_delay_seconds": "Wait after a light turns on or reconnects.",
-          "source_entities": "The first one playing wins.",
-          "source_stabilization": "Wait for song info to settle.",
-          "target_entity": "Empty: no matrix.",
-          "theme_light_entities": "Colored from the cover."
         }
       },
       "tuning": {
@@ -59,99 +63,123 @@
         "sections": {
           "artwork": {
             "name": "Artwork",
-            "description": "Cover search, API keys, animation."
+            "description": "Cover search, API keys, animation.",
+            "data": {
+              "animated_artwork": "Animated artwork",
+              "online_artwork_lookup": "Search online for covers",
+              "artwork_provider_1": "First cover service",
+              "artwork_provider_2": "Second cover service",
+              "artwork_provider_3": "Third cover service",
+              "artwork_provider_4": "Fourth cover service",
+              "artwork_provider_5": "Fifth cover service",
+              "lastfm_api_key": "Last.fm API key (optional)",
+              "theaudiodb_api_key": "TheAudioDB API key (optional)"
+            },
+            "data_description": {
+              "online_artwork_lookup": "Sends title, artist and album.",
+              "artwork_provider_1": "MusicBrainz and Deezer need no key. Apple Music: animated only.",
+              "artwork_provider_2": "Tried next.",
+              "artwork_provider_3": "Tried next.",
+              "artwork_provider_4": "Tried next.",
+              "artwork_provider_5": "Tried next.",
+              "lastfm_api_key": "Optional. Needs Last.fm Pro. Not the shared secret.",
+              "theaudiodb_api_key": "Empty: the free shared key."
+            }
           },
           "matrix": {
             "name": "Matrix display",
-            "description": "Sizing, transitions, WLED."
+            "description": "Sizing, transitions, WLED.",
+            "data": {
+              "auto_detect_size": "Get size from WLED",
+              "width": "Matrix width (pixels)",
+              "height": "Matrix height (pixels)",
+              "image_fit": "Fit",
+              "image_crop_position": "Crop position",
+              "image_zoom": "Zoom (100–200%)",
+              "image_blur_strength": "Blur (0–40%)",
+              "image_background_brightness": "Background brightness (0–100%)",
+              "transition_style": "Transition",
+              "transition_seconds": "Transition time (seconds)",
+              "fade_to_black": "Fade to black between covers",
+              "black_pause": "Time at black (seconds)",
+              "filename": "GIF file prefix on WLED",
+              "segment_id": "WLED segment"
+            },
+            "data_description": {
+              "auto_detect_size": "Width and height are the fallback.",
+              "image_fit": "How the cover fills the matrix.",
+              "image_crop_position": "The part that stays in view.",
+              "image_blur_strength": "For Blurred (adjustable). 0% is sharp.",
+              "transition_style": "Fade suits every day.",
+              "fade_to_black": "Turn off if your WLED flickers.",
+              "black_pause": "0: no pause.",
+              "segment_id": "Usually 0."
+            }
           },
           "room_lighting": {
             "name": "Room lighting",
-            "description": "How cover colors go to your lights."
+            "description": "How cover colors go to your lights.",
+            "data": {
+              "theme_color_mode": "Color style",
+              "theme_light_transition": "Room-light fade (seconds)",
+              "theme_fade_mode": "Room-light transition",
+              "theme_color_adjustments": "Color adjustments"
+            },
+            "data_description": {
+              "theme_color_mode": "How colors spread over the lights.",
+              "theme_light_transition": "Fade time for room lights.",
+              "theme_fade_mode": "Instant, between colors, or via black.",
+              "theme_color_adjustments": "Lift dark colors, even out brightness, or both."
+            }
           },
           "session_end": {
             "name": "When playback ends",
-            "description": "When a session ends and what the lights do."
+            "description": "When a session ends and what the lights do.",
+            "data": {
+              "room_end_behavior": "Room lights when playback ends",
+              "matrix_end_behavior": "Matrix when playback ends",
+              "pause_behavior": "On pause",
+              "end_grace_seconds": "Wait before ending (seconds)"
+            },
+            "data_description": {
+              "room_end_behavior": "Restore, keep, or turn off.",
+              "matrix_end_behavior": "Restore, keep the last cover, or turn off.",
+              "pause_behavior": "End after the wait, or hold the scene.",
+              "end_grace_seconds": "How long it must stay stopped."
+            }
           },
           "power": {
             "name": "Automatic power",
-            "description": "What may turn on when music starts."
+            "description": "What may turn on when music starts.",
+            "data": {
+              "auto_power_mode": "Turn on when music starts"
+            },
+            "data_description": {
+              "auto_power_mode": "Which outputs may turn on by themselves."
+            }
           },
           "no_art": {
             "name": "When cover art is missing",
-            "description": "Songs without a cover."
+            "description": "Songs without a cover.",
+            "data": {
+              "no_art_behavior": "No cover yet",
+              "no_art_during_session_behavior": "Cover goes missing"
+            },
+            "data_description": {
+              "no_art_behavior": "Wait, or show the fallback color.",
+              "no_art_during_session_behavior": "Keep the scene, use the fallback color, or turn off."
+            }
           },
           "source_filter": {
             "name": "Ignored player inputs",
-            "description": "Skip inputs such as a TV."
+            "description": "Skip inputs such as a TV.",
+            "data": {
+              "ignored_inputs": "Ignored inputs"
+            },
+            "data_description": {
+              "ignored_inputs": "Pick or type one, for example TV."
+            }
           }
-        },
-        "data": {
-          "animated_artwork": "Animated artwork",
-          "end_grace_seconds": "Wait before ending (seconds)",
-          "filename": "GIF file prefix on WLED",
-          "fade_to_black": "Fade to black between covers",
-          "theme_light_transition": "Room-light fade (seconds)",
-          "width": "Matrix width (pixels)",
-          "black_pause": "Time at black (seconds)",
-          "transition_style": "Transition",
-          "height": "Matrix height (pixels)",
-          "image_fit": "Fit",
-          "image_crop_position": "Crop position",
-          "image_zoom": "Zoom (100–200%)",
-          "image_blur_strength": "Blur (0–40%)",
-          "image_background_brightness": "Background brightness (0–100%)",
-          "auto_detect_size": "Get size from WLED",
-          "transition_seconds": "Transition time (seconds)",
-          "theme_color_mode": "Color style",
-          "segment_id": "WLED segment",
-          "pause_behavior": "On pause",
-          "auto_power_mode": "Turn on when music starts",
-          "theme_fade_mode": "Room-light transition",
-          "theme_color_adjustments": "Color adjustments",
-          "no_art_behavior": "No cover yet",
-          "no_art_during_session_behavior": "Cover goes missing",
-          "online_artwork_lookup": "Search online for covers",
-          "ignored_inputs": "Ignored inputs",
-          "lastfm_api_key": "Last.fm API key (optional)",
-          "artwork_provider_1": "First cover service",
-          "artwork_provider_2": "Second cover service",
-          "artwork_provider_3": "Third cover service",
-          "artwork_provider_4": "Fourth cover service",
-          "artwork_provider_5": "Fifth cover service",
-          "theaudiodb_api_key": "TheAudioDB API key (optional)",
-          "room_end_behavior": "Room lights when playback ends",
-          "matrix_end_behavior": "Matrix when playback ends"
-        },
-        "data_description": {
-          "image_fit": "How the cover fills the matrix.",
-          "image_crop_position": "The part that stays in view.",
-          "image_blur_strength": "For Blurred (adjustable). 0% is sharp.",
-          "transition_style": "Fade suits every day.",
-          "fade_to_black": "Turn off if your WLED flickers.",
-          "black_pause": "0: no pause.",
-          "theme_color_mode": "How colors spread over the lights.",
-          "theme_light_transition": "Fade time for room lights.",
-          "end_grace_seconds": "How long it must stay stopped.",
-          "segment_id": "Usually 0.",
-          "auto_detect_size": "Width and height are the fallback.",
-          "pause_behavior": "End after the wait, or hold the scene.",
-          "theme_fade_mode": "Instant, between colors, or via black.",
-          "theme_color_adjustments": "Lift dark colors, even out brightness, or both.",
-          "auto_power_mode": "Which outputs may turn on by themselves.",
-          "no_art_behavior": "Wait, or show the fallback color.",
-          "no_art_during_session_behavior": "Keep the scene, use the fallback color, or turn off.",
-          "online_artwork_lookup": "Sends title, artist and album.",
-          "lastfm_api_key": "Optional. Needs Last.fm Pro. Not the shared secret.",
-          "ignored_inputs": "Pick or type one, for example TV.",
-          "artwork_provider_1": "MusicBrainz and Deezer need no key. Apple Music: animated only.",
-          "artwork_provider_2": "Tried next.",
-          "artwork_provider_3": "Tried next.",
-          "artwork_provider_4": "Tried next.",
-          "artwork_provider_5": "Tried next.",
-          "theaudiodb_api_key": "Empty: the free shared key.",
-          "room_end_behavior": "Restore, keep, or turn off.",
-          "matrix_end_behavior": "Restore, keep the last cover, or turn off."
         }
       }
     },

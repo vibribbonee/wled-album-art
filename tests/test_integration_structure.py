@@ -229,11 +229,19 @@ def test_device_warmup_timer_binds_entity_id_into_callback_correctly() -> None:
     assert callback_arg.args[0].attr == "_device_recovery_delay_elapsed"
 
 
+def _help(strings: dict, step: str) -> dict:
+    """Every field's help on a form page, from its sections (where Home Assistant reads it)."""
+    found = dict(strings["options"]["step"][step].get("data_description", {}))
+    for sect in strings["options"]["step"][step].get("sections", {}).values():
+        found.update(sect.get("data_description", {}))
+    return found
+
+
 def test_warmup_help_text_applies_to_all_configured_outputs() -> None:
     import json
 
     strings = json.loads((COMPONENT_DIR / "strings.json").read_text())
-    help_text = strings["options"]["step"]["init"]["data_description"]["device_warmup_delay_seconds"]
+    help_text = _help(strings, "init")["device_warmup_delay_seconds"]
     assert "a light turns on" in help_text.lower()
     assert "led curtain" not in help_text.lower()
     assert "wi-fi" not in help_text.lower()
@@ -264,7 +272,7 @@ def test_strings_and_english_translation_stay_in_sync() -> None:
     strings = json.loads((component / "strings.json").read_text())
     translation = json.loads((component / "translations" / "en.json").read_text())
     assert strings == translation
-    help_text = translation["options"]["step"]["init"]["data_description"]["device_warmup_delay_seconds"]
+    help_text = _help(translation, "init")["device_warmup_delay_seconds"]
     assert "a light turns on" in help_text.lower()
 
 
@@ -282,7 +290,7 @@ def test_source_priority_help_explains_order() -> None:
     import json
 
     strings = json.loads((COMPONENT_DIR / "strings.json").read_text())
-    description = strings["options"]["step"]["init"]["data_description"]["source_entities"].lower()
+    description = _help(strings, "init")["source_entities"].lower()
     assert "first" in description
     translation = json.loads((COMPONENT_DIR / "translations" / "en.json").read_text())
     assert strings == translation
@@ -301,12 +309,12 @@ def test_options_panel_explains_post_setup_tuning() -> None:
     options = strings["options"]["step"]["init"]
     description = options["description"].lower()
     assert "next page" in description
-    field_help = strings["options"]["step"]["tuning"]["data_description"]
+    field_help = _help(strings, "tuning")
     assert "transition_style" in field_help
     assert "theme_color_mode" in field_help
     assert "room_end_behavior" in field_help
     assert "matrix_end_behavior" in field_help
-    assert "device_warmup_delay_seconds" in options["data_description"]
+    assert "device_warmup_delay_seconds" in _help(strings, "init")
 
 
 def test_dashboard_tuning_controls_are_exposed_and_live_applied() -> None:

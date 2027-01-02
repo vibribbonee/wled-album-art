@@ -460,12 +460,16 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
         }
         if selected:
             defaults.update(selected)
-        defaults[CONF_SOURCE_ENTITIES] = normalize_entity_list(
-            defaults.get(CONF_SOURCE_ENTITIES)
-        )
-        defaults[CONF_THEME_LIGHT_ENTITIES] = normalize_entity_list(
-            defaults.get(CONF_THEME_LIGHT_ENTITIES)
-        )
+        # A player or light removed from Home Assistant (sold, renamed) would show as
+        # "Unknown entity selected": leave it out. One that is only offline stays.
+        registry = er.async_get(self.hass)
+        exists = lambda e: self.hass.states.get(e) is not None or registry.async_get(e) is not None  # noqa: E731
+        defaults[CONF_SOURCE_ENTITIES] = [
+            e for e in normalize_entity_list(defaults.get(CONF_SOURCE_ENTITIES)) if exists(e)
+        ]
+        defaults[CONF_THEME_LIGHT_ENTITIES] = [
+            e for e in normalize_entity_list(defaults.get(CONF_THEME_LIGHT_ENTITIES)) if exists(e)
+        ]
         return defaults
 
     def _selection_schema(self, selected=None):

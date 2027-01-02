@@ -107,3 +107,53 @@ async def test_ignored_inputs_are_offered_from_the_players(hass):
     assert picker.config["options"] == ["Old input", "Bluetooth", "TV", "Wi-Fi"]
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_every_field_in_a_section_has_a_label(hass):
+    """Home Assistant reads a sectioned field's label from its section: without it the form shows raw keys."""
+    import json
+    import os
+    from pathlib import Path
+
+    from homeassistant.data_entry_flow import section
+
+    hass.states.async_set(SOURCE, "idle")
+    entry = MockConfigEntry(domain=DOMAIN, version=2, title="Music lighting", data={"source_entity": SOURCE},
+                            options={"source_entities": [SOURCE], "target_entity": ""})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = hass.config_entries.options._progress[result["flow_id"]]
+    forms = {"init": result["data_schema"], "tuning": flow._tuning_schema(dict(entry.options), True, True)}
+    strings = json.loads((Path(__file__).parents[2] / "custom_components/wled_album_art/strings.json").read_text())
+    layout, missing = {}, []
+    for step, schema in forms.items():
+        for key, value in schema.schema.items():
+            if not isinstance(value, section):
+                continue
+            fields = [str(k) for k in value.schema.schema]
+            layout.setdefault(step, {})[str(key)] = fields
+            labels = strings["options"]["step"][step].get("sections", {}).get(str(key), {}).get("data", {})
+            missing += [f"{step}/{key}/{f}" for f in fields if f not in labels]
+    if os.environ.get("DUMP_LAYOUT"):
+        Path(os.environ["DUMP_LAYOUT"]).write_text(json.dumps(layout, indent=1))
+    assert not missing, missing
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_removed_players_are_left_out_of_the_form(hass):
+    """A sold speaker is not shown as "Unknown entity selected"; an offline one stays."""
+    hass.states.async_set(SOURCE, "unavailable")
+    entry = MockConfigEntry(domain=DOMAIN, version=2, title="Music lighting", data={"source_entity": SOURCE},
+                            options={"source_entities": [SOURCE, "media_player.sold_speaker"], "target_entity": ""})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    playback = result["data_schema"].schema["playback"].schema.schema
+    default = next(k for k in playback if str(k) == "source_entities").default()
+    assert default == [SOURCE]
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
