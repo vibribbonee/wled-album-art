@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.14 — Entries named after the device
+
+- An entry is called after the matrix or player's name ("Music artwork → Living room matrix"), not its entity id.
+- The version sent to artwork services matches the release again.
+
+## 0.18.13 — Every setting has its label
+
+- Every setting in the sections has its label and help text again.
+- A player or light removed from Home Assistant no longer blocks the settings form.
+
 ## 0.18.12 — Ignored inputs picked from a list
 
 - **Ignored inputs** lists your players' inputs to pick from, instead of typing their names. You can still type one.

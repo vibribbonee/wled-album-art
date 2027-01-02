@@ -54,12 +54,12 @@ async def test_configure_saves_validated_options_and_legacy_switches(hass):
 
 
 async def test_setup_without_a_matrix(hass):
-    hass.states.async_set(SOURCE, "idle")
+    hass.states.async_set(SOURCE, "idle", {"friendly_name": "Living room speaker"})
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"source_entity": SOURCE})
     assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
-    assert result["title"] == f"Music lighting → {SOURCE}"
+    assert result["title"] == "Music lighting → Living room speaker"  # its name, not its id
     assert result["data"]["target_entity"] == ""
     await hass.async_block_till_done()
 

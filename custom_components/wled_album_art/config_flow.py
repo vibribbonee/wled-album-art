@@ -5,7 +5,7 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
@@ -98,6 +98,14 @@ from .const import (
     artwork_provider_order,
     normalize_end_behavior,
 )
+
+def _entry_title(hass: HomeAssistant, targets: list[str], source: str) -> str:
+    """'Music artwork → Living room matrix', by the device's name where it has one."""
+    entity_id = targets[0] if targets else source
+    state = hass.states.get(entity_id)
+    name = state.name if state is not None else entity_id
+    return f"Music artwork → {name}" if targets else f"Music lighting → {name}"
+
 
 def _entry_targets(entry) -> list[str]:
     """Return matrix targets for an entry, respecting an explicit empty list."""
@@ -268,12 +276,7 @@ class WLEDAlbumArtConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             normalized = dict(user_input)
             normalized[CONF_TARGET_ENTITY] = targets[0] if targets else ""
             normalized.pop(CONF_TARGET_ENTITIES, None)
-            if targets:
-                first_target = targets[0]
-                title = f"Music artwork → {first_target}"
-            else:
-                title = f"Music lighting → {source}"
-            return self.async_create_entry(title=title, data=normalized)
+            return self.async_create_entry(title=_entry_title(self.hass, targets, source), data=normalized)
 
         players = self.hass.states.async_entity_ids("media_player")
         if not players:
@@ -419,11 +422,8 @@ class WLEDAlbumArtOptionsFlow(config_entries.OptionsFlow):
             options[CONF_SOURCE_ENTITIES][0]
             if options[CONF_SOURCE_ENTITIES] else legacy_source or "source"
         )
-        new_title = (
-            f"Music artwork → {targets[0]}" if targets
-            else f"Music lighting → {source_for_title}"
-        )
-        self.hass.config_entries.async_update_entry(self.config_entry, title=new_title)
+        self.hass.config_entries.async_update_entry(
+            self.config_entry, title=_entry_title(self.hass, targets, source_for_title))
         return self.async_create_entry(title="", data=options)
 
     @staticmethod
